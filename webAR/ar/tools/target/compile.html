@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf8><body><script type=module>
+import { Compiler } from './mindar-image.prod.js';
+window.done=false; window.log=[];
+const names=(new URLSearchParams(location.search).get('img')||'model_front.png').split(',');
+const imgs=[]; for(const n of names){ const im=new Image(); im.src=n; await im.decode(); imgs.push(im); }
+const c=new Compiler(); const t0=performance.now();
+await c.compileImageTargets(imgs, p=>{ window.progress=p; });
+const buf=await c.exportData();
+const u8=new Uint8Array(buf); let bin=''; for(let i=0;i<u8.length;i+=8192) bin+=String.fromCharCode.apply(null,u8.subarray(i,i+8192)); window.mindB64=btoa(bin);
+window.mindBytes=buf.byteLength; window.ms=performance.now()-t0; window.done=true;
+</script>
