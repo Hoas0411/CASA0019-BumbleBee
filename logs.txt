@@ -1,0 +1,17 @@
+webar-1      | 2026/12/04 15:04:29 [notice] 1#1: start worker process 48
+webar-1      | 2026/12/04 15:04:29 [notice] 1#1: start worker process 49
+webar-1      | 2026/12/04 15:04:29 [notice] 1#1: start worker process 50
+webar-1      | 2026/12/04 15:04:29 [notice] 1#1: start worker process 51
+webar-1      | 2026/12/04 15:04:29 [notice] 1#1: start worker process 52
+ingestion-1  | Ingestion API listening on http://0.0.0.0:3000
+ingestion-1  | MQTT State Topic: student/CASA0019/bumblebee/qeop/pollinator/state
+broker-1     | 1796396669: New connection from 172.20.0.3:51330 on port 1883.
+broker-1     | 1796396669: New client connected from 172.20.0.3:51330 as qeop-ingestion-7ad3d9 (p4, c1, k60).
+ingestion-1  | [MQTT] Connected to mqtt://broker:1883
+generator-1  | Generator started -> POST http://ingestion:3000/ingest every 2000ms
+generator-1  | [SENT] 07:00 | 12.1°C | UV 1.43 | Wind 2.66 m/s | Rain 0 mm/h | RH 71.6%
+generator-1  | [SENT] 07:00 | 12.5°C | UV 1.7 | Wind 2.41 m/s | Rain 0 mm/h | RH 73.8%
+generator-1  | [SENT] 07:00 | 12.9°C | UV 1.93 | Wind 2.8 m/s | Rain 0 mm/h | RH 74.9%
+generator-1  | [SENT] 08:00 | 13.2°C | UV 2.45 | Wind 3.01 m/s | Rain 0 mm/h | RH 75%
+generator-1  | [SENT] 08:00 | 13.6°C | UV 2.8 | Wind 2.59 m/s | Rain 0 mm/h | RH 72.8%
+generator-1  | [SENT] 08:00 | 13.8°C | UV 3.14 | Wind 2.77 m/s | Rain 0 mm/h | RH 71%

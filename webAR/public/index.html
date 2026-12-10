@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QEOP · Pollinator Foraging Twin</title>
+  <link rel="stylesheet" href="./style.css" />
+
+  <!-- External lightweight runtime deps (no bundler needed for Docker/local marking) -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <!-- ES Module import map so your teammate's Three.js code drops in cleanly -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 1. FULLSCREEN THREE.JS / WEBAR CANVAS LAYER -->
+  <div id="ar-canvas-host" class="ar-stage" aria-label="Interactive 3D AR Scene"></div>
+
+  <!-- 2. FLOATING HUD & COLLAPSIBLE PANEL LAYER (pointer-events pass through to 3D) -->
+  <div id="hud-root" class="hud-root panel-open">
+
+    <!-- LEFT COLLAPSIBLE CHARTS & DATA DRAWER -->
+    <aside id="side-panel" class="side-panel" aria-label="Foraging weather and charts">
+      <!-- Segmented Navigation Tabs -->
+      <div class="panel-top-bar">
+        <div class="segmented-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="now" role="tab" aria-selected="true">Now</button>
+          <button class="tab-btn" data-tab="today" role="tab" aria-selected="false">24h</button>
+          <button class="tab-btn" data-tab="history" role="tab" aria-selected="false">7d / 30d</button>
+        </div>
+        <button id="btn-collapse-inside" class="icon-btn" title="Collapse panel" aria-label="Collapse charts panel">
+          ‹
+        </button>
+      </div>
+
+      <!-- TAB 1: NOW (4 Weather Factor Cards + Humidity + Quick Scenarios) -->
+      <section id="tab-now" class="tab-pane active">
+        <header class="panel-header">
+          <div class="eyebrow">QEOP · FORAGING WEATHER</div>
+          <h1 id="headline-layers" class="headline">4 of 4 factors open</h1>
+          <p id="headline-sub" class="subhead">Good weather for bees to forage</p>
+        </header>
+
+        <div class="factor-list">
+          <article class="factor-card" data-factor="temp">
+            <div class="factor-left">
+              <span class="factor-icon" aria-hidden="true">🌡</span>
+              <div>
+                <div class="factor-label">Temperature · Gate</div>
+                <div id="val-temp" class="factor-value">-- °C</div>
+              </div>
+            </div>
+            <div class="factor-right">
+              <div id="status-temp" class="factor-status ok">Pass</div>
+              <div class="factor-threshold">needs ≥ 10 °C</div>
+            </div>
+          </article>
+
+          <article class="factor-card" data-factor="rain">
+            <div class="factor-left">
+              <span class="factor-icon" aria-hidden="true">💧</span>
+              <div>
+                <div class="factor-label">Rain · Gate</div>
+                <div id="val-rain" class="factor-value">None</div>
+              </div>
+            </div>
+            <div class="factor-right">
+              <div id="status-rain" class="factor-status ok">Pass</div>
+              <div class="factor-threshold">needs dry</div>
+            </div>
+          </article>
+
+          <article class="factor-card" data-factor="uv">
+            <div class="factor-left">
+              <span class="factor-icon" aria-hidden="true">☀</span>
+              <div>
+                <div class="factor-label">Sunlight · UV</div>
+                <div id="val-uv" class="factor-value">UV --</div>
+              </div>
+            </div>
+            <div class="factor-right">
+              <div id="status-uv" class="factor-status ok">Bright</div>
+              <div id="sub-uv" class="factor-threshold">optimal light</div>
+            </div>
+          </article>
+
+          <article class="factor-card" data-factor="wind">
+            <div class="factor-left">
+              <span class="factor-icon" aria-hidden="true">〰</span>
+              <div>
+                <div class="factor-label">Wind · Level</div>
+                <div id="val-wind" class="factor-value">-- m/s</div>
+              </div>
+            </div>
+            <div class="factor-right">
+              <div id="status-wind" class="factor-status ok">Calm</div>
+              <div id="sub-wind" class="factor-threshold">calm < 6 m/s</div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Secondary Humidity / Pollen Modifier Strip -->
+        <div id="humidity-banner" class="humidity-banner">
+          <span class="humidity-label">Humidity · Pollen modifier</span>
+          <span id="val-humidity" class="humidity-val">--% RH · Optimal pollen</span>
+        </div>
+
+        <!-- Compact Showcase Scenario Pills (drives MQTT -> AR + Physical Device) -->
+        <div class="scenario-box">
+          <div class="section-mini-title">Showcase Scenarios (Two-Way MQTT)</div>
+          <div class="scenario-grid">
+            <button class="chip-btn" data-scenario="spring_optimal">Spring</button>
+            <button class="chip-btn" data-scenario="gusty_meadow">Windy</button>
+            <button class="chip-btn" data-scenario="passing_shower">Shower</button>
+            <button class="chip-btn" data-scenario="december_winter">Winter</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 24H LIVE ROLLING STREAM CHART -->
+      <section id="tab-today" class="tab-pane">
+        <header class="panel-header compact">
+          <div class="eyebrow">LIVE ROLLING STREAM</div>
+          <h2 class="section-title">Foraging suitability (0–100)</h2>
+        </header>
+
+        <div class="overlay-selector">
+          <span class="mini-label">Overlay:</span>
+          <button class="mini-chip active" data-overlay="temp_c">Temp</button>
+          <button class="mini-chip" data-overlay="wind_ms">Wind</button>
+          <button class="mini-chip" data-overlay="rain_mm_h">Rain</button>
+          <button class="mini-chip" data-overlay="uv_index">UV</button>
+        </div>
+
+        <div class="chart-card">
+          <canvas id="live-trend-chart" height="190"></canvas>
+        </div>
+
+        <div class="species-card">
+          <div class="section-mini-title">Likely Active QEOP Species</div>
+          <ul id="species-list" class="species-list">
+            <li>Waiting for stream…</li>
+          </ul>
+          <p id="ecological-note" class="eco-note"></p>
+        </div>
+      </section>
+
+      <!-- TAB 3: 7-DAY FLYABLE HOURS & 30-DAY HEATMAP (Reference Design) -->
+      <section id="tab-history" class="tab-pane">
+        <header class="panel-header compact">
+          <div class="eyebrow">SEASONAL CONTEXT + LIVE TODAY</div>
+          <h2 class="section-title">Flyable hours per day</h2>
+        </header>
+
+        <div class="chart-card bar-card">
+          <canvas id="weekly-bar-chart" height="165"></canvas>
+        </div>
+
+        <div class="heatmap-section">
+          <div class="heatmap-header">
+            <span class="section-mini-title">Last 30 days</span>
+            <span class="mini-label">Flyable hrs/day</span>
+          </div>
+          <div id="heatmap-grid" class="heatmap-grid" aria-label="30 day foraging hours heatmap"></div>
+          <div class="heatmap-legend">
+            <span><i class="swatch l0"></i>0–1</span>
+            <span><i class="swatch l1"></i>1–4</span>
+            <span><i class="swatch l2"></i>5–8</span>
+            <span><i class="swatch l3"></i>9+</span>
+          </div>
+          <p id="history-summary" class="eco-note">
+            Best day: Sat, 12 h. Rain kept foraging closed on Thu.
+          </p>
+        </div>
+      </section>
+
+      <footer class="panel-footer">
+        Weather: Open-Meteo / Synthetic feed. Thresholds from <em>Bombus</em> foraging studies; species baseline from QEOP BAP (67 bee species).
+      </footer>
+    </aside>
+
+    <!-- FLOATING EXPAND TAB (visible when left drawer is collapsed) -->
+    <button id="btn-expand-panel" class="floating-toggle" aria-label="Open charts panel">
+      <span class="toggle-arrow">›</span>
+      <span class="toggle-text">Charts</span>
+      <span id="collapsed-score-pill" class="score-mini">--%</span>
+    </button>
+
+    <!-- TOP-RIGHT MODE SWITCHER (Live | Replay) -->
+    <div class="top-right-controls">
+      <div class="mode-pill" role="group" aria-label="Data feed mode">
+        <button id="btn-mode-live" class="mode-btn" data-mode="live_qeop">Live</button>
+        <button id="btn-mode-replay" class="mode-btn active" data-mode="synthetic">Replay</button>
+      </div>
+    </div>
+
+    <!-- BOTTOM STAGE BAR: Provenance Badge + 24h Yellow Flyable-Hours Scrubber + About -->
+    <div id="bottom-stage-ui" class="bottom-stage-ui">
+      <div class="bottom-meta-row">
+        <div class="provenance-pill">
+          <span id="conn-dot" class="conn-dot"></span>
+          <div>
+            <div id="provenance-title" class="prov-title">Replay · Synthetic Cycle</div>
+            <div id="provenance-sub" class="prov-sub">Modelled foraging index · Sample data</div>
+          </div>
+        </div>
+
+        <button id="btn-about-index" class="outline-pill">About this index</button>
+      </div>
+
+      <!-- 24-Hour Flyable Hours Timeline Strip (inspired by top-right of reference) -->
+      <div class="timeline-dock">
+        <div class="timeline-header">
+          <div class="timeline-left">
+            <button id="btn-play-pause" class="play-btn" title="Play / Pause stream">❚❚</button>
+            <span id="timeline-caption" class="timeline-caption">
+              Hours a bee could fly are yellow · synthetic cycle
+            </span>
+          </div>
+          <span id="timeline-clock" class="timeline-clock">13:00</span>
+        </div>
+
+        <!-- 24 hourly blocks -->
+        <div id="hour-blocks" class="hour-blocks" aria-label="24 hour flyability strip"></div>
+
+        <!-- Smooth time scrubber slider -->
+        <input
+          id="time-scrubber"
+          class="time-scrubber"
+          type="range"
+          min="0"
+          max="23.75"
+          step="0.25"
+          value="13"
+          aria-label="Scrub simulated hour of day"
+        />
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. ABOUT THIS INDEX & LIVE SYSTEM MONITOR MODAL -->
+  <div id="about-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">Foraging Index & System Monitor</h2>
+        <button id="btn-close-modal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <p class="modal-body-text">
+        The <strong>Foraging Suitability Index (0–100)</strong> combines Temperature (35%), Wind (25%), Rainfall (25%), and UV/Light (15%) with a biological limiting-factor gate (heavy rain, strong gusts, or cold collapse flight) and a secondary humidity modifier (>75% RH dampens pollen).
+      </p>
+
+      <div class="monitor-grid">
+        <div class="monitor-item">
+          <span class="m-label">Generator</span>
+          <span id="mon-generator" class="m-val">--</span>
+        </div>
+        <div class="monitor-item">
+          <span class="m-label">MQTT Broker</span>
+          <span id="mon-mqtt" class="m-val">--</span>
+        </div>
+        <div class="monitor-item">
+          <span class="m-label">Physical Device</span>
+          <span id="mon-device" class="m-val">--</span>
+        </div>
+        <div class="monitor-item">
+          <span class="m-label">Packets / Uptime</span>
+          <span id="mon-stats" class="m-val">--</span>
+        </div>
+      </div>
+
+      <p class="modal-footnote">
+        Weather inputs are explicitly separated from historical QEOP species records (67 bee species, QEOP BAP 2025) and the modelled index.
+      </p>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

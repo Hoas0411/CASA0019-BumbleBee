@@ -1,0 +1,6 @@
+Instead of jumping between unrelated random numbers every tick, it uses drift and daytime weather  
+    - UV follows a daylight cycle
+    - temperature lags behind UV by ~2 hours
+    - cloud cover smoothly builds into passing rain showers
+    - wind has decaying gusts
+    - humidity opposite to temperature while spiking during rain
