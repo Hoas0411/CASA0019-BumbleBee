@@ -564,7 +564,7 @@ async function fetchLiveQeopWeather(force = false) {
       wind_ms: Number(cur.wind_speed_10m ?? 4.0),
       wind_gust_ms: Number(cur.wind_gusts_10m ?? 0.0),
       wind_dir_deg: Number(cur.wind_direction_10m ?? 225),
-      cloud_cover: Number(cur.cloud_cover ?? 50) / 100, // Open-Meteo returns 0–100%
+      cloud_cover: Number(cur.cloud_cover ?? 50) / 100, // Open-Meteo returns 0-100%
       humidity_pct: Number(cur.relative_humidity_2m ?? 80.0),
     };
     runtime.lastLiveFetchMs = now;

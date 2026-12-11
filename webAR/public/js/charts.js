@@ -1,4 +1,4 @@
-// Renders the Now cards, 24h live rolling chart, 7d bar chart, 30d heatmap and timeline strip
+// Renders the Now cards, fixed 24h synthetic cycle chart, 7d bar chart, 30d heatmap and timeline strip
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const BASE_WEEKLY_HOURS = [9, 11, 6, 0, 10, 12, 8];
@@ -20,6 +20,55 @@ function formatHour(h) {
   const mins = Math.round((h - Math.floor(h)) * 60) % 60;
   return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
 }
+
+// Fixed midnight-to-midnight (00:00..24:00) synthetic diurnal dataset in 1-hour increments
+function buildSynthetic24hSeries() {
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const lerp = (x, x0, x1, y0, y1) => y0 + clamp((x - x0) / (x1 - x0), 0, 1) * (y1 - y0);
+
+  const scoreTemp = (t) =>
+    t <= 5 ? 0 : t <= 10 ? lerp(t, 5, 10, 0, 50) : t <= 18 ? lerp(t, 10, 18, 50, 100) : t <= 25 ? 100 : t <= 34 ? lerp(t, 25, 34, 100, 0) : 0;
+  const scoreWind = (w) =>
+    w <= 3 ? 100 : w <= 6 ? lerp(w, 3, 6, 100, 40) : w <= 9 ? lerp(w, 6, 9, 40, 0) : 0;
+  const scoreRain = (r) =>
+    r <= 0 ? 100 : r <= 0.8 ? lerp(r, 0, 0.8, 100, 35) : r <= 2.0 ? lerp(r, 0.8, 2.0, 35, 0) : 0;
+  const scoreUv = (uv) =>
+    uv <= 0.05 ? 0 : uv <= 1.5 ? lerp(uv, 0.05, 1.5, 25, 75) : uv <= 3.0 ? lerp(uv, 1.5, 3.0, 75, 100) : uv <= 7.0 ? 100 : lerp(uv, 7.0, 11.0, 100, 75);
+
+  return Array.from({ length: 25 }, (_, h) => {
+    const hourMod = h % 24;
+    const isDay = hourMod >= 6 && hourMod <= 20;
+    const sunArc = isDay ? Math.sin(((hourMod - 6) / 14) * Math.PI) : 0;
+    const diurnalWave = Math.sin(((hourMod - 9) / 24) * 2 * Math.PI);
+
+    // Light passing afternoon shower at 15:00-16:00 so the Rain overlay & score dip are visible
+    const rain_mm_h = h === 15 ? 1.4 : h === 16 ? 0.4 : 0.0;
+    const uv_index = Number(clamp(5.8 * sunArc * (rain_mm_h > 0 ? 0.35 : 1), 0, 9).toFixed(2));
+    const temp_c = Number(clamp(15.5 + 5.5 * diurnalWave - (rain_mm_h > 0 ? 1.6 : 0), 4, 30).toFixed(1));
+    const wind_ms = Number(clamp(2.2 + 1.4 * Math.sin(hourMod * 0.55) + (rain_mm_h > 0 ? 1.8 : 0), 0.5, 8).toFixed(2));
+    const rh = clamp(68 - (temp_c - 15) * 2.2 + (rain_mm_h > 0 ? 20 : 0), 35, 95);
+    const mH = rh > 75 ? lerp(rh, 75, 100, 1.0, 0.85) : 1.0;
+
+    const sT = scoreTemp(temp_c);
+    const sW = scoreWind(wind_ms);
+    const sR = scoreRain(rain_mm_h);
+    const sU = scoreUv(uv_index);
+    const base = 0.35 * sT + 0.25 * sW + 0.25 * sR + 0.15 * sU;
+    const gate = Math.min(1.0, Math.min(sT, sW, sR, sU) / 35.0);
+    const score = Math.round(clamp(base * gate * mH, 0, 100));
+
+    return {
+      label: `${String(h).padStart(2, "0")}:00`,
+      score,
+      temp_c,
+      wind_ms,
+      rain_mm_h,
+      uv_index,
+    };
+  });
+}
+
+const SYNTHETIC_24H = buildSynthetic24hSeries();
 
 // predict whether each hour (0..23) is flyable based on curve + active rain/wind
 function estimate24hFlyability(packet) {
@@ -61,7 +110,6 @@ export class ChartsController {
   constructor(dataClient) {
     this.dataClient = dataClient;
     this.activeOverlay = "temp_c";
-    this.historyPoints = [];
     this.isScrubbing = false;
 
     this._initLiveChart();
@@ -69,6 +117,7 @@ export class ChartsController {
     this._initHeatmap();
     this._initHourBlocks();
     this._bindInteractions();
+    this._refreshLiveChart();
   }
 
   _initLiveChart() {
@@ -78,11 +127,11 @@ export class ChartsController {
     this.liveChart = new Chart(ctx, {
       type: "line",
       data: {
-        labels: [],
+        labels: SYNTHETIC_24H.map((p) => p.label),
         datasets: [
           {
             label: "Foraging Score",
-            data: [],
+            data: SYNTHETIC_24H.map((p) => p.score),
             borderColor: "#f5bc1a",
             backgroundColor: "rgba(245, 188, 26, 0.16)",
             borderWidth: 2.2,
@@ -93,7 +142,7 @@ export class ChartsController {
           },
           {
             label: OVERLAY_META[this.activeOverlay].label,
-            data: [],
+            data: SYNTHETIC_24H.map((p) => p[this.activeOverlay]),
             borderColor: OVERLAY_META[this.activeOverlay].color,
             borderWidth: 1.6,
             borderDash: [4, 3],
@@ -116,7 +165,13 @@ export class ChartsController {
         },
         scales: {
           x: {
-            ticks: { color: "#6e8378", maxTicksLimit: 6, font: { size: 10 } },
+            ticks: {
+              color: "#6e8378",
+              autoSkip: false,
+              maxRotation: 0,
+              font: { size: 10 },
+              callback: (_, idx) => (idx % 4 === 0 ? SYNTHETIC_24H[idx].label : ""),
+            },
             grid: { display: false },
           },
           y: {
@@ -217,7 +272,7 @@ export class ChartsController {
       });
     });
 
-    // rtime 
+    // time scrubber
     const scrubber = document.getElementById("time-scrubber");
     if (scrubber) {
       let scrubTimer = null;
@@ -232,10 +287,8 @@ export class ChartsController {
     }
   }
 
-  setHistory(points) {
-    this.historyPoints = points.slice();
-    this._refreshLiveChart();
-  }
+  // Kept as a no-op so app.js doesn't error; 24h chart stays fixed to the synthetic 00:00-24:00 cycle
+  setHistory() {}
 
   update(packet) {
     if (!packet) return;
@@ -244,18 +297,20 @@ export class ChartsController {
     const factors = f.factors || {};
     const ctx = packet.ar_context || {};
 
-    // "X of 4 factors open"
-    const openCount = ["temp", "rain", "uv", "wind"].filter(
+    // Primary headline: Foraging score; Subtitle: X of 4 factors acceptable + reason
+    const score = f.score ?? 0;
+    const acceptableCount = ["temp", "rain", "uv", "wind"].filter(
       (k) => (factors[k]?.led || "block") !== "block"
     ).length;
-    document.getElementById("headline-layers").textContent = `${openCount} of 4 factors open`;
+
+    document.getElementById("headline-layers").textContent = `Foraging score: ${score}%`;
     document.getElementById("headline-sub").textContent =
-      f.score >= 70
-        ? `Foraging index ${f.score}% · Good weather for bees`
-        : f.score >= 30
-          ? `Foraging index ${f.score}% · Constrained by ${f.limiting_factor}`
-          : `Foraging index ${f.score}% · Unfavourable (${f.limiting_factor})`;
-    document.getElementById("collapsed-score-pill").textContent = `${f.score ?? 0}%`;
+      score >= 70
+        ? `${acceptableCount} of 4 factors acceptable · Good weather for bees`
+        : score >= 30
+          ? `${acceptableCount} of 4 factors acceptable · Constrained by ${f.limiting_factor}`
+          : `${acceptableCount} of 4 factors acceptable · Unfavourable (${f.limiting_factor})`;
+    document.getElementById("collapsed-score-pill").textContent = `${score}%`;
 
     // 4 Cards
     this._updateFactorCard("temp", `${Number(w.temp_c ?? 0).toFixed(1)} °C`, factors.temp?.led, {
@@ -274,7 +329,7 @@ export class ChartsController {
       ok: "Calm", warn: "Breezy", block: "Gusty",
     });
 
-    // Humidity 
+    // Humidity
     const rhBanner = document.getElementById("humidity-banner");
     const rhVal = document.getElementById("val-humidity");
     const isDamp = f.pollen_efficiency === "reduced_damp_pollen";
@@ -283,7 +338,7 @@ export class ChartsController {
       ? `${Math.round(w.humidity_pct)}% RH · Damp pollen (−eff.)`
       : `${Math.round(w.humidity_pct ?? 55)}% RH · Optimal pollen`;
 
-    // active species
+    // Active species
     const speciesList = document.getElementById("species-list");
     const species = ctx.active_species || [];
     speciesList.innerHTML = species.length
@@ -311,7 +366,7 @@ export class ChartsController {
       document.getElementById("time-scrubber").value = String(simHour);
     }
 
-    // update 24 hour + today's bar in 7 day chart
+    // Update 24 hour strip + today's bar in 7 day chart
     const states24 = estimate24hFlyability(packet);
     const activeH = Math.floor(simHour);
     document.querySelectorAll("#hour-blocks .hour-block").forEach((el, idx) => {
@@ -326,18 +381,6 @@ export class ChartsController {
       this.weeklyChart.data.datasets[0].data = updated;
       this.weeklyChart.update("none");
     }
-
-    //24h chart
-    this.historyPoints.push({
-      sim_hour: simHour,
-      score: f.score ?? 0,
-      temp_c: w.temp_c ?? 0,
-      wind_ms: w.wind_ms ?? 0,
-      rain_mm_h: w.rain_mm_h ?? 0,
-      uv_index: w.uv_index ?? 0,
-    });
-    if (this.historyPoints.length > 60) this.historyPoints.shift();
-    this._refreshLiveChart();
   }
 
   _updateFactorCard(key, valueText, led = "ok", labels) {
@@ -355,13 +398,12 @@ export class ChartsController {
   _refreshLiveChart() {
     if (!this.liveChart) return;
     const meta = OVERLAY_META[this.activeOverlay];
-    const pts = this.historyPoints;
 
-    this.liveChart.data.labels = pts.map((p) => formatHour(p.sim_hour));
-    this.liveChart.data.datasets[0].data = pts.map((p) => p.score);
+    this.liveChart.data.labels = SYNTHETIC_24H.map((p) => p.label);
+    this.liveChart.data.datasets[0].data = SYNTHETIC_24H.map((p) => p.score);
     this.liveChart.data.datasets[1].label = meta.label;
     this.liveChart.data.datasets[1].borderColor = meta.color;
-    this.liveChart.data.datasets[1].data = pts.map((p) => p[this.activeOverlay] ?? 0);
+    this.liveChart.data.datasets[1].data = SYNTHETIC_24H.map((p) => p[this.activeOverlay] ?? 0);
     this.liveChart.options.scales.y1.suggestedMax = meta.max;
     this.liveChart.update("none");
   }

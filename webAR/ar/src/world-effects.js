@@ -178,7 +178,7 @@ export function createWorldEffects({root, geometry}) {
     const windLevel = lw ? clamp(windMs / 8.5, 0, 1) : w;
     const cloudCover = lw ? clamp(lw.cloud_cover, 0, 1) : clamp(0.2 + r * 0.75 + w * 0.25, 0, 1);
 
-    // Proportional cloud count: 0–1 wisps in clear sun, up to all 9 banks in heavy rain/overcast
+    // Proportional cloud count: 0-1 wisps in clear sun, up to all 9 banks in heavy rain/overcast
     const cloudFactor = clamp(Math.max(cloudCover * 0.75, rainIntensity * 1.15), 0, 1);
     const targetClouds = cloudFactor * clouds.length;
     const gust = clamp((windLevel - .12) / .88, 0, 1) * (1 - rainIntensity * .75);

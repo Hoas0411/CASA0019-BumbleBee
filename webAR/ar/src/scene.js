@@ -140,8 +140,7 @@ export function createParkScene({ container, onSelectPatch = () => {}, onSelectB
   PATCHES.forEach((p, i) => { const habitat=createHabitat(p,i,effects.surface);root.add(habitat.root);patchObjects.set(p.id,habitat); });
   const backgroundLife=createBackgroundLife(PATCHES);root.add(backgroundLife.root);
   const bee = makeBee(); bee.root.scale.setScalar(1.15); root.add(bee.root);
-  const companions=Array.from({length:3},(_,i)=>{const visual=makeBee({secondary:true});visual.root.name=`companion-bumblebee-${i+1}`;visual.root.scale.setScalar(.78+i*.035);visual.root.visible=false;visual.hit.userData.beeId=`companion-${i}`;root.add(visual.root);const data=new Float32Array(30*3),geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(data,3));geometry.setDrawRange(0,0);const trail=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0xd8c18b,transparent:true,opacity:.17,depthWrite:false}));trail.frustumCulled=false;root.add(trail);return{...visual,id:`companion-${i}`,trail,trailArray:data};});
-  const beeShadow = new THREE.Mesh(new THREE.CircleGeometry(.33, 24), new THREE.MeshBasicMaterial({ color: 0x77765e, transparent: true, opacity: .15, depthWrite: false })); beeShadow.rotation.x = -Math.PI / 2; root.add(beeShadow);
+  const companions=Array.from({length:7},(_,i)=>{const visual=makeBee({secondary:true});visual.root.name=`companion-bumblebee-${i+1}`;visual.root.scale.setScalar(.78+(i%3)*.045);visual.root.visible=false;visual.hit.userData.beeId=`companion-${i}`;root.add(visual.root);const data=new Float32Array(30*3),geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(data,3));geometry.setDrawRange(0,0);const trail=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0xd8c18b,transparent:true,opacity:.17,depthWrite:false}));trail.frustumCulled=false;root.add(trail);return{...visual,id:`companion-${i}`,trail,trailArray:data};});  const beeShadow = new THREE.Mesh(new THREE.CircleGeometry(.33, 24), new THREE.MeshBasicMaterial({ color: 0x77765e, transparent: true, opacity: .15, depthWrite: false })); beeShadow.rotation.x = -Math.PI / 2; root.add(beeShadow);
   const nestVisual=createBumblebeeNest({x:NEST.x,y:effects.surface(NEST.x,NEST.z).y+.008,z:NEST.z+.04});
   const nest=nestVisual.root;root.add(nest);
   const trailGeo = new THREE.BufferGeometry(); const trailArray = new Float32Array(180 * 3); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailArray, 3)); trailGeo.setDrawRange(0, 0);
@@ -410,21 +409,31 @@ export function createParkScene({ container, onSelectPatch = () => {}, onSelectB
       const p=patchObjects.get(data.id);if(!p)continue;p.update(data,snapshot,dt,heatmap);
     }
     backgroundLife.update(snapshot);
+    const activeBees = Number.isFinite(snapshot.activeBeeCount) ? snapshot.activeBeeCount : 8;
+    const mainBeeActive = activeBees > 0;
     const {b,action}=animateBee(bee,snapshot,t,windAmount);
-    if(beeEye)bee.root.visible=false;                              // one does not see one's own body
+    bee.root.visible = mainBeeActive && !beeEye;
     for(let i=0;i<companions.length;i++){
-      const visual=companions[i],state=snapshot.companions?.[i];const action=state?.character?.action||state?.bee?.action;visual.root.visible=!!state&&(state.bee?.phase!=='resting'||action==='warming'||action==='delivering');visual.trail.visible=!!state;if(!state)continue;
+      const visual=companions[i],state=snapshot.companions?.[i];
+      const allowed = i < activeBees - 1;
+      const action=state?.character?.action||state?.bee?.action;
+      visual.root.visible=allowed && !!state && (state.bee?.phase!=='resting'||action==='warming'||action==='delivering');
+      visual.trail.visible=allowed && !!state;
+      if(!allowed || !state)continue;
       animateBee(visual,state,t+i*.29,windAmount,i+1);
       const points=(state.trail||[]).slice(-30);let count=0;
       for(const point of points){if(Number.isFinite(point.x)&&Number.isFinite(point.y)&&Number.isFinite(point.z)){visual.trailArray[count*3]=point.x;visual.trailArray[count*3+1]=point.y;visual.trailArray[count*3+2]=point.z;count++;}}
       visual.trail.geometry.attributes.position.needsUpdate=true;visual.trail.geometry.setDrawRange(0,count);visual.trail.visible=count>1&&!['resting','foraging'].includes(state.bee?.phase);
     }
     nestVisual.update(snapshot);
-    const below=effects.surface(b.x,b.z).y;beeShadow.position.set(b.x,below+.025,b.z);beeShadow.scale.setScalar(1+Math.max(0,b.y-below)*.2);beeShadow.material.opacity=Math.max(.025,.15-(b.y-below)*.025);
+    const below=effects.surface(b.x,b.z).y;
+    beeShadow.visible = mainBeeActive && !arMode && !beeEye;
+    beeShadow.position.set(b.x,below+.025,b.z);beeShadow.scale.setScalar(1+Math.max(0,b.y-below)*.2);beeShadow.material.opacity=Math.max(.025,.15-(b.y-below)*.025);
     const points=(snapshot.trail||[]).slice(-180);let count=0;
     for(const p of points){if(Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)){trailArray[count*3]=p.x;trailArray[count*3+1]=p.y;trailArray[count*3+2]=p.z;count++;}}
-    trailGeo.setDrawRange(0,count);trailGeo.attributes.position.needsUpdate=true;if(count>1)trail.computeLineDistances();trail.visible=count>1&&!beeEye;
-    pollen.visible=action==='collecting';
+    trailGeo.setDrawRange(0,count);trailGeo.attributes.position.needsUpdate=true;if(count>1)trail.computeLineDistances();trail.visible=mainBeeActive && count>1 && !beeEye;
+    pollen.visible=mainBeeActive && action==='collecting';
+    
     if(pollen.visible){for(let i=0;i<16;i++){const a=i*2.3999;const u=(t*.28+seeded(i+11))%1;pollenArray[i*3]=b.x+Math.cos(a)*(.1+u*.22);pollenArray[i*3+1]=b.y-.25+u*.3;pollenArray[i*3+2]=b.z+Math.sin(a)*(.1+u*.22);}pollenGeo.attributes.position.needsUpdate=true;}
     cameraBrightness=THREE.MathUtils.damp(cameraBrightness,arMode?cameraLightTarget.brightness:1,2,dt);
     cameraWarmth=THREE.MathUtils.damp(cameraWarmth,arMode?cameraLightTarget.warmth:0,2,dt);

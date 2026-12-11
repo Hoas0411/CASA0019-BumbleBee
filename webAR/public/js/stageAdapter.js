@@ -19,6 +19,7 @@ export class StageAdapter {
     this.hostEl = hostEl || document.getElementById("ar-canvas-host");
     this.hostEl.innerHTML = "";
     this.latestViewport = null;
+    this.latestPacket = null;
     this.disposed = false;
 
     // 1. Mount teammate's 3D park maquette + bees + flowers + weather
@@ -29,8 +30,21 @@ export class StageAdapter {
       .filter((obj) => obj.isMesh && (obj.geometry?.parameters?.width === 200 || obj.geometry?.parameters?.width === 22))
       .forEach((obj) => obj.removeFromParent());
 
-    // 2. Start bee & weather simulation
-    this.sim = createSimulation();
+    // 2. Start bee & weather simulation (1 primary + 7 companions sharing one flower nectar pool)
+    const resourcePool = new Map();
+    this.sim = createSimulation({ resourcePool, manageResources: true });
+    this.companionSims = Array.from({ length: 7 }, (_, i) =>
+      createSimulation({
+        seed: i + 1,
+        name: `Bumble ${i + 2}`,
+        startDelay: 0.4 + i * 0.45,
+        restOffset: (i % 3) * 0.35,
+        cruiseY: 3.2 + (i % 3) * 0.35,
+        resourcePool,
+        manageResources: false,
+      })
+    );
+    this.activeBeeCount = 0;
 
     // 3. Wire MindAR image-target camera controller
     this.ar = createImageARController({
@@ -62,17 +76,24 @@ export class StageAdapter {
       last = now;
 
       const snapshot = this.sim.tick(dt);
+      snapshot.activeBeeCount = this.activeBeeCount;
+      snapshot.companions =
+        this.activeBeeCount > 1
+          ? this.companionSims.slice(0, this.activeBeeCount - 1).map((s) => s.tick(dt))
+          : [];
+
       if (this.latestPacket) {
         const w = this.latestPacket.weather || {};
         snapshot.liveWeather = {
-        rain_mm_h: Number(w.rain_mm_h ?? 0),
-        uv_index: Number(w.uv_index ?? 4),
-        wind_ms: Number(w.wind_ms ?? 2),
-        cloud_cover: Number(w.cloud_cover ?? (w.rain_mm_h > 0.2 ? 0.85 : 0.2)),
-        temp_c: Number(w.temp_c ?? 18),
-        sim_hour: Number(this.latestPacket.ar_context?.sim_hour ?? 13),
+          rain_mm_h: Number(w.rain_mm_h ?? 0),
+          uv_index: Number(w.uv_index ?? 4),
+          wind_ms: Number(w.wind_ms ?? 2),
+          cloud_cover: Number(w.cloud_cover ?? (w.rain_mm_h > 0.2 ? 0.85 : 0.2)),
+          temp_c: Number(w.temp_c ?? 18),
+          sim_hour: Number(this.latestPacket.ar_context?.sim_hour ?? 13),
         };
       }
+
       this.ar.update();
       this.park.update(snapshot, dt);
 
@@ -87,18 +108,26 @@ export class StageAdapter {
     if (!packet?.weather) return;
     this.latestPacket = packet;
     const w = packet.weather;
+    const score = Number(packet.foraging?.score ?? 0);
+
+    // 0% -> 0 bees; 1–100% -> scales 1..8 bees proportionally
+    this.activeBeeCount =
+      score <= 0 ? 0 : Math.max(1, Math.min(8, Math.ceil((score / 100) * 8)));
 
     // Map live backend weather -> teammate engine's 'sunny' | 'windy' | 'rainy'
     const mode =
       w.rain_mm_h >= 0.3 ? "rainy" :
       w.wind_ms >= 5.0   ? "windy" : "sunny";
 
-    this.sim.setWeather(mode);
-    if (Number.isFinite(w.wind_dir_deg)) {
-      this.sim.setWindDirection(w.wind_dir_deg);
-    }
-    if (typeof packet.control?.paused === "boolean") {
-      this.sim.setPaused(packet.control.paused);
+    const allSims = [this.sim, ...this.companionSims];
+    for (const s of allSims) {
+      s.setWeather(mode);
+      if (Number.isFinite(w.wind_dir_deg)) {
+        s.setWindDirection(w.wind_dir_deg);
+      }
+      if (typeof packet.control?.paused === "boolean") {
+        s.setPaused(packet.control.paused);
+      }
     }
   }
 

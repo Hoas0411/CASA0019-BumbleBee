@@ -21,7 +21,7 @@ cropped to the board, 965 × 1005 px, so no table shows at the right and bottom 
 `u = 500 − x / s`, `v = 518.5 − z / s`, `s = 0.014674`.
 
 Registration (`registration/rect.py`): the four board corners of a photo (colour segmentation, `seg.py`) give a first homography to the frame; ECC
-then refines it against the STL height map. The overlays matched rivers, stadium and buildings well for four photos (correlation 0.81–0.85);
+then refines it against the STL height map. The overlays matched rivers, stadium and buildings well for four photos (correlation 0.81-0.85);
 the strongly oblique IMG_2902 is weaker (0.64). The mapping target pixel → photo pixel is `inv(H0) @ W` (`rect.json`).
 
 ## What was measured (the five photos, 2026-12-10)
@@ -33,7 +33,7 @@ the strongly oblique IMG_2902 is weaker (0.64). The mapping target pixel → pho
   18 17 13 10 · 15 17 12 7 · 16 16 11 7 · 15 9 9 2; copper unpainted print 18 18 18 14 · 18 18 18 16 · 18 14 15 12 · 12 17 14 7. No false alarms
   for the painted model (0 / 18). With blur and dim light all three are weak and alike. These are planar warps: no relief parallax, no glare.
 * **Leave-one-out on the real photos** (targets from the other photos, the held-out one is the query, 720 px analysis frame): found 5 / 5,
-  corner error 1.0–5.3 % of the board width.
+  corner error 1.0-5.3 % of the board width.
 * **The whole app on the photos** (built page, real MindAR, a photo as the camera picture; the page and the test script are not part of this folder): see `../../README.md`.
 
 Choosing three photos: the front photo (soft light), the oblique one and the top-down one with hard shadows cover different light and angle; the
@@ -44,7 +44,7 @@ fourth front photo and the strongly oblique one were kept out as independent tes
 1. Photograph the print on a plain table, board fully in view, matte light, no flash. Several angles and light conditions help.
 2. Register each photo (`registration/rect.py`: put the four board corners in `quads`, orientation = stadium lower-left, buildings on top) and
    save the rectified 1000 × 1037 images; crop to the board (e.g. `[:1005, :965]`) as `model_*.png`. Keep the same frame for all of them.
-3. Compile and embed (compiling runs in headless Chromium; 10–25 s per image with software rendering):
+3. Compile and embed (compiling runs in headless Chromium; 10-25 s per image with software rendering):
 
 ```sh
 python3 tools/target/compile.py tools/target/model_front.png,tools/target/model_angled.png,tools/target/model_topdown.png tools/target/target.mind

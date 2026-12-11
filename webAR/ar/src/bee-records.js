@@ -1,7 +1,7 @@
 // Recorded bee areas in Queen Elizabeth Olympic Park.
 
 export const BEE_SOURCE = Object.freeze({
-  title: 'Queen Elizabeth Olympic Park Biodiversity Action Plan 2025–2030',
+  title: 'Queen Elizabeth Olympic Park Biodiversity Action Plan 2025-2030',
   url: 'https://www.queenelizabetholympicpark.co.uk/sites/default/files/attachments/QEOP_Biodiversity%20Action%20Plan%202025-2030%20web_0.pdf',
 });
 export const pageLink = page => `${BEE_SOURCE.url}#page=${page}`;
@@ -12,7 +12,7 @@ export const BEE_SPECIES = Object.freeze([
     status: 'Widely recorded across the Park, with three named hotspots. One of 65 bee species on the Park’s list.',
     months: Object.freeze([4, 5, 6, 7, 8, 9]), seasonText: 'Usually on the wing April to September.',
     habitat: 'Long grass with a variety of perennial wildflowers. Favours plants of the pea, mint and figwort families; clovers and daisies in lawns help.',
-    areas: Object.freeze(['f03', 'carpenters', 'northwall']), pages: '79–80', page: 79,
+    areas: Object.freeze(['f03', 'carpenters', 'northwall']), pages: '79-80', page: 79,
     plants: Object.freeze([
       Object.freeze({ name: 'Pea family', latin: 'Fabaceae', role: 'favoured' }),
       Object.freeze({ name: 'Mint family', latin: 'Lamiaceae', role: 'favoured' }),
@@ -24,9 +24,9 @@ export const BEE_SPECIES = Object.freeze([
   Object.freeze({
     id: 'pilipes', common: 'Black Mining Bee', latin: 'Andrena pilipes', colour: '#6b5a7e',
     status: 'Sparse records, along the Greenway, the Sidings Street / Loop Road area and the Fantasticology meadow.',
-    months: Object.freeze([4, 5, 6, 7, 8]), seasonText: 'Two generations a year: April–May and June–August.',
+    months: Object.freeze([4, 5, 6, 7, 8]), seasonText: 'Two generations a year: April-May and June-August.',
     habitat: 'Nests in cliffs and south-facing slopes; aggregate piles beside meadows are favoured. Visits blackthorn, willows, bramble and hogweed. Flowering scrub matters for the spring generation.',
-    areas: Object.freeze(['greenway', 'sidings', 'fantasticology']), pages: '80–81', page: 80,
+    areas: Object.freeze(['greenway', 'sidings', 'fantasticology']), pages: '80-81', page: 80,
     plants: Object.freeze([
       Object.freeze({ name: 'Blackthorn', latin: 'Prunus spinosa', role: 'visits' }),
       Object.freeze({ name: 'Willows', latin: 'Salix', role: 'visits' }),
@@ -82,13 +82,13 @@ export const BEE_AREAS = Object.freeze([
     id: 'greenway', name: 'Greenway', species: ['pilipes', 'hattorfiana'], marker: 'strip', placed: true,
     where: 'The raised path on the Northern Outfall Sewer embankment, along the southern side of the Park.',
     basis: 'The report places the Greenway inside the Park boundary and in the South Park (pages 17 and 32). The whole Greenway is a 7 km route, and only the stretch beside the Park is meant. The strip along the model’s southern edge shows direction only; the print may not reach the path itself.',
-    links: Object.freeze([['Londonist: the Greenway runs along the southern side of the Park', LONDONIST_GREENWAY]]), pages: '80–81, 17, 32',
+    links: Object.freeze([['Londonist: the Greenway runs along the southern side of the Park', LONDONIST_GREENWAY]]), pages: '80-81, 17, 32',
   }),
   Object.freeze({
     id: 'sidings', name: 'Sidings Street · Loop Road', species: ['pilipes', 'hattorfiana'], marker: 'pin', placed: true,
     where: 'The roads at the rear of the Stadium, on the side toward the Greenway.',
     basis: 'The Park calls Sidings Street the road at the rear of the London Stadium, and map edits for it refer to the area around the View Tube on the Greenway. Loop Road joins it. The pin is an area just behind the stadium bowl, not a street line.',
-    links: Object.freeze([['Park: Sidings Street at the rear of the London Stadium', PARK_NOTICE], ['OpenStreetMap: Sidings Street edits', OSM_SIDINGS], ['OpenStreetMap: Loop Road', OSM_LOOP]]), pages: '80–81',
+    links: Object.freeze([['Park: Sidings Street at the rear of the London Stadium', PARK_NOTICE], ['OpenStreetMap: Sidings Street edits', OSM_SIDINGS], ['OpenStreetMap: Loop Road', OSM_LOOP]]), pages: '80-81',
   }),
   Object.freeze({
     id: 'fantasticology', name: 'Fantasticology meadow', species: ['pilipes'], marker: null, placed: false,
@@ -207,7 +207,7 @@ export function renderRecords({ focus = null, month = currentMonth(), species = 
   const area = focus ? AREA_BY_ID[focus] : null;
   const head = area
     ? `<h2>${esc(area.name)}</h2><p class="rec-lead">${esc(area.where)}</p><p class="rec-basis"><strong>${area.placed ? 'Why it is drawn here.' : 'Why it is not drawn.'}</strong> ${esc(area.basis)} <em>${esc(MARKER_NOTE[area.marker || 'none'])}.</em></p>${sourceLinks(area)}`
-    : `<h2>Where bees have been recorded in the Park.</h2><p class="rec-lead">Three bee species have documented records in the Park. The places come from the Park’s Biodiversity Action Plan 2025–2030 (report pages 79–81). Choose a month and, if you like, one species.</p>`;
+    : `<h2>Where bees have been recorded in the Park.</h2><p class="rec-lead">Three bee species have documented records in the Park. The places come from the Park’s Biodiversity Action Plan 2025-2030 (report pages 79-81). Choose a month and, if you like, one species.</p>`;
   const body = renderRecordsBody({ focus, month, species: area ? null : species, today });
   return `${head}${controls({ month, species, withSpecies: !area })}<div id="rec-body">${body}</div><p class="rec-caveat">Places are landmarks and areas named in the report, not GPS points of individual bees. The model is a stylised print, so markers are approximate: a pin follows a feature that is on the print, a strip or arrow shows direction only, and places the report does not locate are listed but not drawn. The months are the typical flight seasons the report gives, not observations. The weather model shows how suitable conditions are for foraging; it does not count bees or show whether they are flying.</p><button id="rec-toggle" class="mission-button">${shown ? 'Hide areas on the model' : 'Show areas on the model'}</button><p class="rec-source">Source: <a href="${BEE_SOURCE.url}" target="_blank" rel="noopener">${esc(BEE_SOURCE.title)}</a></p>`;
 }
