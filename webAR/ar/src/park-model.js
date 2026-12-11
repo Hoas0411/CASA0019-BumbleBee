@@ -385,6 +385,7 @@ export function createParkModel({ avoid: reserved = [] } = {}) {
   // Flower patches, the nest and the ecology layer's edge trees keep clear (passed in by the scene).
   for (const [x, z, r] of reserved) avoid.push([x, z, r]);
   const inWater = (x, z) => waterSets.some(set => set.polys.some(p => pointInRing(x, z, p.ring)));
+
   const treeSpots = [];
   for (let i = 0; i < 400 && treeSpots.length < 26; i++) {
     const x = (seeded(i * 2 + 1) - .5) * (w - 1.2), z = (seeded(i * 2 + 2) - .5) * (d - 1.2);
@@ -398,10 +399,13 @@ export function createParkModel({ avoid: reserved = [] } = {}) {
   const roundGeo = new THREE.IcosahedronGeometry(.27, 1); roundGeo.translate(0, .42, 0);
   const coneGeo = new THREE.ConeGeometry(.24, .6, 6); coneGeo.translate(0, .52, 0);
   const trunkMat = std(PAL.bark);
+  const treeMats = [];
   treeSpots.forEach((t, i) => {
     const g = new THREE.Group(); g.position.set(t.x, GROUND, t.z); g.scale.setScalar(0.001); g.visible = false;
     const trunk = new THREE.Mesh(trunkGeo, trunkMat); trunk.castShadow = true; g.add(trunk);
-    const crown = new THREE.Mesh(t.kind === 'cone' ? coneGeo : roundGeo, std(PAL.leaf[t.c])); crown.castShadow = crown.receiveShadow = true; g.add(crown);
+    const crownMat = std(PAL.leaf[t.c]);
+    treeMats.push({ mat: crownMat, base: new THREE.Color(PAL.leaf[t.c]) });
+    const crown = new THREE.Mesh(t.kind === 'cone' ? coneGeo : roundGeo, crownMat);
     g.rotation.y = seeded(i + 120) * 6.28; g.traverse(o => { o.userData.decor = true; }); root.add(g); meshes.push(trunk, crown);
     trees.push({ group: g, x: t.x, z: t.z, s: t.s, delay: .35 + seeded(i + 150) * .7 });
   });
@@ -425,8 +429,47 @@ export function createParkModel({ avoid: reserved = [] } = {}) {
   const itemScaleY = (item, age) => item.kind === 'tower' ? easeOutCubic(clamp01(age / (1.0 * REVEAL_PACE))) : easeOutBack(clamp01(age / (.75 * REVEAL_PACE)));
   const gateStart = SWEEP_SECONDS;
 
-  function update(dt, rootWorld) {
+  const lawnSunny = new THREE.Color(0xe6ff9e);     // warm sunlit lime-gold
+  const lawnOvercast = new THREE.Color(0x88a184);  // cool muted sage
+  const lawnRainy = new THREE.Color(0x4e6e48);     // deep wet emerald-olive
+  const lawnCold = new THREE.Color(0x7c8a7a);      // chilly desaturated winter olive
+  const lawnNight = new THREE.Color(0x3f5459);     // twilight blue-green
+  const lawnTarget = new THREE.Color(0xffffff);
+  const waterDeepBase = new THREE.Color(PAL.waterDeep), waterLightBase = new THREE.Color(PAL.waterLight);
+  const waterStormDeep = new THREE.Color(0x2f4e5c), waterStormLight = new THREE.Color(0x567782);
+  const treeTint = new THREE.Color(0xffffff);
+
+  function update(dt, rootWorld, snapshot = null) {
     time += dt;
+    if (snapshot) {
+    const lw = snapshot.liveWeather;
+    const rain = lw ? clamp01(lw.rain_mm_h / 2.5) : clamp01(snapshot.weatherMix?.rain ?? 0);
+    const cloud = lw ? clamp01(lw.cloud_cover) : clamp01(rain * 0.8);
+    const uv = lw ? clamp01(lw.uv_index / 5.5) : clamp01(snapshot.weatherMix?.sun ?? 1);
+    const temp = lw ? lw.temp_c : 18;
+    const cold = clamp01((11 - temp) / 7);
+    const night = lw ? clamp01((0.6 - lw.uv_index) / 0.6) : 0;
+
+    lawnTarget.copy(lawnSunny)
+      .lerp(lawnOvercast, cloud * 0.85)
+      .lerp(lawnRainy, rain * 0.9)
+      .lerp(lawnCold, cold * 0.55)
+      .lerp(lawnNight, night * 0.7);
+
+    const k = 1 - Math.exp(-Math.max(0.001, dt) * 2.2);
+    lawnCap.color.lerp(lawnTarget, k);
+    lawnCap.roughness = THREE.MathUtils.lerp(lawnCap.roughness, 0.92 - rain * 0.42, k);
+
+    treeTint.copy(lawnTarget).lerp(new THREE.Color(0xffffff), 0.35);
+    for (const entry of treeMats) {
+      entry.mat.color.copy(entry.base).multiply(treeTint);
+    }
+
+    const stormMix = clamp01(rain * 0.8 + cloud * 0.3 + night * 0.5);
+    waterUniforms.uDeep.value.lerp(waterDeepBase.clone().lerp(waterStormDeep, stormMix), k);
+    waterUniforms.uLight.value.lerp(waterLightBase.clone().lerp(waterStormLight, stormMix), k);
+  }
+  
     if (!armed && tau < revealEnd + 1) tau += dt;
     const sweeping = tau < SWEEP_SECONDS + 0.4 * REVEAL_PACE;
     const sweep = sweeping ? SWEEP_FROM + clamp01(tau / SWEEP_SECONDS) * (SWEEP_TO - SWEEP_FROM) : SWEEP_TO + 4;

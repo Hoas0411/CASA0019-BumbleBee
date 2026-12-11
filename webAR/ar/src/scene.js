@@ -64,7 +64,9 @@ export function createParkScene({ container, onSelectPatch = () => {}, onSelectB
   controls.enablePan = false; controls.minDistance = 10; controls.maxDistance = 70; controls.maxPolarAngle = Math.PI * .47; controls.minPolarAngle = .06;
   controls.target.set(0, .6, 0); camera.position.set(17, 18, -21); controls.update();
   const root = new THREE.Group(); root.name = 'park-anchor'; scene.add(root);
-  scene.add(new THREE.HemisphereLight(0xfffff1, 0x8a9d80, 1.65));
+  const hemi = new THREE.HemisphereLight(0xfffff1, 0x8a9d80, 1.65);
+  scene.add(hemi);
+
   const key = new THREE.DirectionalLight(0xfff3dc, 2.5); key.position.set(-9, 17, -8); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024); key.shadow.camera.left = key.shadow.camera.bottom = -13; key.shadow.camera.right = key.shadow.camera.top = 13; key.shadow.camera.near = .5; key.shadow.camera.far = 55; key.shadow.normalBias = .025; key.shadow.bias = -.00015; key.shadow.radius = 3; root.add(key);root.add(key.target);key.target.position.set(0,.5,0);
   const fill = new THREE.DirectionalLight(0xd6e5f3, .55); fill.position.set(10, 6, 8); root.add(fill);root.add(fill.target);
@@ -377,14 +379,16 @@ export function createParkScene({ container, onSelectPatch = () => {}, onSelectB
     receiver.visible=arMode&&!virtual;
   }
   function setModelStyle(style) {modelStyle=style==='printed'?'printed':'virtual';applyModelStyle();}
+  
   function setARMode(enabled) {
     if(beeEye)setBeeEye(false);
-    arMode=!!enabled;if(!arMode){trackingVisibility=1;effects.setVisibility(1);ecology.setVisibility(1);restoreTrackingMaterials();} controls.enabled=!arMode; ground.visible=shadow.visible=beeShadow.visible=!arMode;
+    arMode=!!enabled;if(!arMode){trackingVisibility=1;effects.setVisibility(1);ecology.setVisibility(1);restoreTrackingMaterials();} controls.enabled=!arMode; shadow.visible=beeShadow.visible=!arMode;
     modelStyle=arMode?'printed':'virtual';applyModelStyle();
     renderer.shadowMap.enabled=true;
     scene.background=null; renderer.setClearColor(0xeff2e9,0); cameraGoal=targetGoal=null;
     if(!arMode){root.matrixAutoUpdate=true;root.position.set(0,0,0);root.quaternion.identity();root.scale.set(1,1,1);root.updateMatrix();camera.matrixAutoUpdate=true;camera.position.set(17,18,-21);camera.quaternion.identity();camera.scale.set(1,1,1);camera.fov=38;camera.near=.05;camera.far=150;controls.target.set(0,.6,0);controls.update();resize();}
   }
+
   applyModelStyle();
   function update(snapshot, delta = .016) {
     if(!snapshot)return;
@@ -394,7 +398,7 @@ export function createParkScene({ container, onSelectPatch = () => {}, onSelectB
     if(recordGroup.visible)for(const r of recordSites.values()){r.ring.scale.setScalar(1+Math.sin(t*2.2)*.025);r.head.position.y=1.55+Math.sin(t*2.6)*.05;}
     // The reveal advances on the same clock as the scan line, then opens the living layer.
     root.updateMatrixWorld(true);
-    parkModel.setVisibility(trackingVisibility);parkModel.update(snapshot.paused?0:dt,root.matrixWorld);
+    parkModel.setVisibility(trackingVisibility);parkModel.update(snapshot.paused?0:dt,root.matrixWorld, snapshot);
     const virtual=modelStyle==='virtual',gate=virtual?parkModel.gate:1;
     effects.setVisibility(trackingVisibility);effects.update(snapshot,dt);ecology.setVisibility(trackingVisibility*gate);
     const anchorScale=root.getWorldScale(new THREE.Vector3()).x;
@@ -425,10 +429,64 @@ export function createParkScene({ container, onSelectPatch = () => {}, onSelectB
     cameraBrightness=THREE.MathUtils.damp(cameraBrightness,arMode?cameraLightTarget.brightness:1,2,dt);
     cameraWarmth=THREE.MathUtils.damp(cameraWarmth,arMode?cameraLightTarget.warmth:0,2,dt);
     ecology.update(snapshot,dt,{brightness:cameraBrightness*lightStrength,warmth:cameraWarmth});
-    key.intensity=THREE.MathUtils.damp(key.intensity,(2.5-rainAmount*.85)*lightStrength*cameraBrightness,2,dt);
-    fill.intensity=.55*cameraBrightness;key.color.copy(neutralKey);fill.color.copy(neutralFill);
-    key.color.r=THREE.MathUtils.clamp(key.color.r+cameraWarmth*.25,0,1);key.color.b=THREE.MathUtils.clamp(key.color.b-cameraWarmth*.25,0,1);
-    fill.color.r=THREE.MathUtils.clamp(fill.color.r+cameraWarmth*.15,0,1);fill.color.b=THREE.MathUtils.clamp(fill.color.b-cameraWarmth*.15,0,1);
+    
+const lw = snapshot.liveWeather;
+ const rainLvl = lw ? THREE.MathUtils.clamp(lw.rain_mm_h / 2.5, 0, 1) : rainAmount;
+ const cloudLvl = lw ? THREE.MathUtils.clamp(lw.cloud_cover, 0, 1) : rainLvl * 0.8;
+ const uvLvl = lw ? THREE.MathUtils.clamp(lw.uv_index / 5.5, 0, 1) : THREE.MathUtils.clamp(snapshot.weatherMix?.sun ?? 1, 0, 1);
+ const nightLvl = lw ? THREE.MathUtils.clamp((0.45 - lw.uv_index) / 0.45, 0, 1) : 0;
+
+ // Move key light across the sky based on simulated hour (06:00 -> 20:00)
+ if (lw && !arMode) {
+   const dayT = THREE.MathUtils.clamp((lw.sim_hour - 6) / 14, 0, 1);
+   const elev = Math.sin(dayT * Math.PI);
+   const azim = THREE.MathUtils.lerp(-2.3, 0.8, dayT);
+   key.position.set(Math.cos(azim) * 14, 4 + elev * 15, Math.sin(azim) * 14);
+ }
+
+ const targetKeyInt = THREE.MathUtils.lerp(
+   THREE.MathUtils.lerp(3.5, 1.1, cloudLvl) * (1 - rainLvl * 0.45),
+   0.38,
+   nightLvl
+ ) * lightStrength * cameraBrightness;
+ const targetHemiInt = THREE.MathUtils.lerp(
+   THREE.MathUtils.lerp(1.9, 1.05, cloudLvl) * (1 - rainLvl * 0.25),
+   0.55,
+   nightLvl
+ ) * cameraBrightness;
+ const targetExposure = THREE.MathUtils.lerp(
+   THREE.MathUtils.lerp(1.14, 0.92, cloudLvl) - rainLvl * 0.12,
+   0.72,
+   nightLvl
+ );
+
+ key.intensity = THREE.MathUtils.damp(key.intensity, targetKeyInt, 2.5, dt);
+ hemi.intensity = THREE.MathUtils.damp(hemi.intensity, targetHemiInt, 2.5, dt);
+ fill.intensity = THREE.MathUtils.damp(fill.intensity, (0.65 - rainLvl * 0.2 - nightLvl * 0.25) * cameraBrightness, 2.5, dt);
+ renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, targetExposure, 2.5, dt);
+
+ const kColor = 1 - Math.exp(-dt * 2.5);
+ const keyGoal = new THREE.Color(0xfff0c2)
+   .lerp(new THREE.Color(0xc5d8e6), cloudLvl * 0.8)
+   .lerp(new THREE.Color(0x88a4ba), rainLvl * 0.85)
+   .lerp(new THREE.Color(0x6482b5), nightLvl * 0.85);
+ const hemiSkyGoal = new THREE.Color(0xfffff2)
+   .lerp(new THREE.Color(0x9fb5c4), cloudLvl * 0.75)
+   .lerp(new THREE.Color(0x6e8596), rainLvl * 0.85)
+   .lerp(new THREE.Color(0x3b5070), nightLvl * 0.85);
+ const hemiGroundGoal = new THREE.Color(0x8eb072)
+   .lerp(new THREE.Color(0x4a5e4d), Math.max(cloudLvl, rainLvl) * 0.8)
+   .lerp(new THREE.Color(0x1f2b26), nightLvl * 0.85);
+
+  key.color.lerp(keyGoal, kColor);
+  hemi.color.lerp(hemiSkyGoal, kColor);
+  hemi.groundColor.lerp(hemiGroundGoal, kColor);
+  fill.color.copy(neutralFill);
+  key.color.r = THREE.MathUtils.clamp(key.color.r + cameraWarmth * .25, 0, 1);
+  key.color.b = THREE.MathUtils.clamp(key.color.b - cameraWarmth * .25, 0, 1);
+  fill.color.r = THREE.MathUtils.clamp(fill.color.r + cameraWarmth * .15, 0, 1);
+  fill.color.b = THREE.MathUtils.clamp(fill.color.b - cameraWarmth * .15, 0, 1);
+  
     if(beeEye)updateBeeEye(b,dt);
     else if(!arMode){
       if(cameraGoal&&targetGoal){camera.position.lerp(cameraGoal,1-Math.exp(-dt*5));controls.target.lerp(targetGoal,1-Math.exp(-dt*5));if(camera.position.distanceTo(cameraGoal)<.02){cameraGoal=null;targetGoal=null;}}
