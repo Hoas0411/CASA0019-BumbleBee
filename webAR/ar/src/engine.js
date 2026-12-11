@@ -2,6 +2,29 @@
  * Exhibition simulation, not an ecological model.
  * Coordinates and distances are in the printed maquette, not field metres.
  */
+
+// Replace `startArEngine` with whatever function/class webAR/ar/src/engine.js actually exports
+import * as ArEngine from "../ar/engine.js";
+
+export class StageAdapter {
+  constructor(hostEl) {
+    this.hostEl = hostEl || document.getElementById("ar-canvas-host");
+    this.hostEl.innerHTML = "";
+
+    // Boot teammate's AR engine inside #ar-canvas-host
+    this.ar = ArEngine.createEngine?.(this.hostEl) || ArEngine.default?.(this.hostEl);
+
+    // Pipe live MQTT packets from dataClient.js straight into the AR engine
+    window.addEventListener("pollinator:update", (e) => {
+      this.ar?.applyState?.(e.detail);
+    });
+  }
+
+  resetView() {
+    this.ar?.resetView?.();
+  }
+}
+
 import { PATCHES } from './habitat-config.js';
 export { PATCHES };
 

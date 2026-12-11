@@ -1,7 +1,7 @@
 import { dataClient } from "./dataClient.js";
 import { ChartsController } from "./charts.js";
 import { ViewportController, applyViewportToThreeCamera, applyViewportToStageGroup } from "./viewport.js";
-import { StageAdapter } from "./stageAdapter.js";
+import { StageAdapter } from "../../ar/src/engine.js";
 
 const hudRoot = document.getElementById("hud-root");
 const sidePanel = document.getElementById("side-panel");
