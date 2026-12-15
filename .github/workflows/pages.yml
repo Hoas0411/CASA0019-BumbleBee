@@ -26,8 +26,9 @@ jobs:
       - name: Build the static site (dist/)
         run: node tools/build-static.mjs
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+          include-hidden-files: true   # keep dist/.nojekyll, as v3 did
       - id: deployment
         uses: actions/deploy-pages@v4
