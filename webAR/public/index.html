@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#111c17" />
   <title>QEOP · Pollinator Foraging Twin</title>
   <link rel="stylesheet" href="./style.css" />
 
@@ -29,6 +30,26 @@
 
     <!-- LEFT COLLAPSIBLE CHARTS & DATA DRAWER -->
     <aside id="side-panel" class="side-panel" aria-label="Foraging weather and charts">
+      <!-- PHONE ONLY: grip + one-line summary. Always visible at the bottom; drag or tap to open the charts (see js/sheet.js) -->
+      <div id="sheet-grip" class="sheet-grip" role="button" tabindex="0" aria-expanded="false" aria-controls="side-panel"
+           aria-label="Charts: tap or drag to open and close">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="peek-row">
+          <div class="peek-score"><span id="peek-score">--</span><small>%</small></div>
+          <div class="peek-text">
+            <span class="peek-title">Foraging score</span>
+            <span id="peek-sub" class="peek-sub">Waiting for data…</span>
+          </div>
+          <span class="peek-chevron" aria-hidden="true"></span>
+        </div>
+        <div class="peek-chips" aria-hidden="true">
+          <span id="peek-temp" class="peek-chip ok">🌡 --</span>
+          <span id="peek-rain" class="peek-chip ok">💧 --</span>
+          <span id="peek-uv" class="peek-chip ok">☀ --</span>
+          <span id="peek-wind" class="peek-chip ok">〰 --</span>
+        </div>
+      </div>
+
       <!-- Segmented Navigation Tabs -->
       <div class="panel-top-bar">
         <div class="segmented-tabs" role="tablist">

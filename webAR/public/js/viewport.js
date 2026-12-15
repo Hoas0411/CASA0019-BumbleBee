@@ -10,13 +10,24 @@ export class ViewportController {
     this.isOpen = hudRootEl.classList.contains("panel-open");
     this.progress = this.isOpen ? 1 : 0; // 0 = closed (dead center), 1 = open (shifted right & zoomed out)
     this.rafId = null;
+    this.sheet = null;                       // BottomSheet (phones), see sheet.js
+    this.sheetPx = 0;                        // phones: height of the bottom sheet, plus the timeline dock above it, in px
     this.current = this._computeState(this.progress);
 
     window.addEventListener("resize", () => this._emit(this.progress));
   }
 
+  attachSheet(sheet) { this.sheet = sheet; }
+
+  /** Phones: the sheet reports how much of the bottom of the screen it (and the timeline dock) covers. */
+  setSheet(sheetPx, dockPx = 0) {
+    this.sheetPx = sheetPx + dockPx;
+    this._emit(this.progress);
+  }
+
   toggle(forceState) {
     const next = typeof forceState === "boolean" ? forceState : !this.isOpen;
+    if (this.sheet?.active) { next ? this.sheet.open() : this.sheet.close(); return; }
     if (next === this.isOpen) return;
 
     this.isOpen = next;
@@ -45,10 +56,11 @@ export class ViewportController {
   _computeState(p) {
     const fullW = window.innerWidth;
     const fullH = window.innerHeight;
-    const isMobile = fullW <= 768;
+    const isMobile = window.matchMedia("(max-width: 768px)").matches;      // the same breakpoint as the CSS
 
     const panelW = isMobile ? 0 : (this.sidePanel?.offsetWidth || 344) * p;
-    const panelH = isMobile ? fullH * 0.52 * p : 0;
+    // phones: keep the model in the strip the sheet leaves free, but never squeeze it into less than ~38% of the screen
+    const panelH = isMobile ? Math.min(this.sheetPx, fullH * 0.62) : 0;
 
     const safeW = Math.max(120, fullW - panelW);
     const safeH = Math.max(120, fullH - panelH);
@@ -64,7 +76,7 @@ export class ViewportController {
 
     return {
       panelOpen: this.isOpen,
-      progress: p,
+      progress: isMobile ? Math.min(1, panelH / (fullH * 0.5)) : p,
       isMobile,
       fullWidth: fullW,
       fullHeight: fullH,

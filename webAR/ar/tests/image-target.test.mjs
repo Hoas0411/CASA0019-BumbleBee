@@ -71,7 +71,7 @@ test('implausible poses are rejected: behind the camera, wrong scale, camera und
 test('placement: flat at size 1 is the identity, bad values are clamped, spin wraps', () => {
   assert.ok(placementMatrix({ layout: 'flat', scale: 1 }).equals(new Matrix4()));
   assert.equal(DEFAULT_PLACEMENT.layout, 'upright');
-  assert.equal(DEFAULT_PLACEMENT.scale, 2, 'the virtual model is shown twice as wide as the physical one by default');
+  assert.equal(DEFAULT_PLACEMENT.scale, 3, 'the virtual model is shown three times as wide as the physical one by default');
   const p = normalizePlacement({ layout: 'sideways', scale: 99, raise: -99, out: NaN, spin: -Math.PI / 2 });
   assert.deepEqual([p.layout, p.scale, p.raise, p.out], ['upright', SCALE_RANGE.max, -15, 0]);
   assert.equal(SCALE_RANGE.max, 8);

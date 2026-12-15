@@ -312,6 +312,15 @@ export class ChartsController {
           : `${acceptableCount} of 4 factors acceptable · Unfavourable (${f.limiting_factor})`;
     document.getElementById("collapsed-score-pill").textContent = `${score}%`;
 
+    // Phone bottom-sheet summary line (always visible, even when the sheet is closed)
+    const peekScore = document.getElementById("peek-score");
+    if (peekScore) {
+      peekScore.textContent = String(score);
+      const why = f.limiting_factor && f.limiting_factor !== "none" ? f.limiting_factor : "";
+      document.getElementById("peek-sub").textContent =
+        score >= 70 ? "Good weather for bees" : score >= 30 ? `Limited by ${why || "weather"}` : `Unfavourable · ${why || "weather"}`;
+    }
+
     // 4 Cards
     this._updateFactorCard("temp", `${Number(w.temp_c ?? 0).toFixed(1)} °C`, factors.temp?.led, {
       ok: "Pass", warn: "Cool", block: "Too cold",
@@ -393,6 +402,12 @@ export class ChartsController {
     statusEl.textContent = labels[led] || "Pass";
     statusEl.className = `factor-status ${led}`;
     card.classList.toggle("state-block", led === "block");
+
+    const chip = document.getElementById(`peek-${key}`);          // compact copy of the card for the phone summary
+    if (chip) {
+      chip.textContent = `${card.querySelector(".factor-icon")?.textContent ?? ""} ${valueText.replace(/^UV /, "")}`;
+      chip.className = `peek-chip ${led}`;
+    }
   }
 
   _refreshLiveChart() {

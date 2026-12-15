@@ -2,12 +2,20 @@ import { dataClient } from "./dataClient.js";
 import { ChartsController } from "./charts.js";
 import { ViewportController, applyViewportToThreeCamera, applyViewportToStageGroup } from "./viewport.js";
 import { StageAdapter } from "./stageAdapter.js";
+import { BottomSheet } from "./sheet.js";
 
 const hudRoot = document.getElementById("hud-root");
 const sidePanel = document.getElementById("side-panel");
 const canvasHost = document.getElementById("ar-canvas-host");
 
 const viewport = new ViewportController(hudRoot, sidePanel);
+// Phones: the panel is a bottom sheet (peek / half / full). Wider screens keep the side drawer.
+const sheet = new BottomSheet({
+  hudRoot,
+  grip: document.getElementById("sheet-grip"),
+  viewport,
+  dock: document.getElementById("bottom-stage-ui"),
+});
 const charts = new ChartsController(dataClient);
 const stage = new StageAdapter(canvasHost);
 
@@ -27,6 +35,11 @@ window.PollinatorApp = {
 // 1. Panel Collapse / Expand Buttons
 document.getElementById("btn-collapse-inside").addEventListener("click", () => viewport.toggle(false));
 document.getElementById("btn-expand-panel").addEventListener("click", () => viewport.toggle(true));
+
+// 1b. Camera AR on a phone: tuck the sheet down to its summary strip so the camera picture stays clear
+window.addEventListener("pollinator:ar", (e) => {
+  if (e.detail.active && sheet.active) sheet.setState("peek");
+});
 
 // 2. Left Panel Tabs (Now | 24h | 7d / 30d)
 document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -86,7 +99,7 @@ window.addEventListener("pollinator:monitor", (e) => {
   setBadge("mon-generator", m.generator_online, "Online", "Waiting");
   setBadge("mon-mqtt", m.mqtt_connected, "Connected", "Offline");
   setBadge("mon-device", m.physical_device_online, "Connected (LWT)", "Disconnected");
-  document.getElementById("mon-stats").textContent = `${m.packets_processed} pkts · ${m.uptime_sec}s`;
+  document.getElementById("mon-stats").textContent = `${m.packets_processed} pkts · ${m.uptime_sec}s${m.demo ? " · demo data in this page" : ""}`;
 });
 
 dataClient.start();

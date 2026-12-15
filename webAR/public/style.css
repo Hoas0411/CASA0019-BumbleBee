@@ -43,8 +43,6 @@ body {
 .ar-stage {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
   z-index: 1;
 }
 
@@ -504,9 +502,129 @@ body {
 /* TOP-RIGHT LIVE / REPLAY */
 .top-right-controls {
   position: fixed;
-  top: 18px;
+  top: calc(18px + env(safe-area-inset-top, 0px));
   right: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  max-width: calc(100vw - 40px);
 }
+
+.top-right-controls .ar-btn { order: 1; }
+.top-right-controls .mode-pill { order: 2; }
+.top-right-controls .ar-status { order: 3; }
+
+/* CAMERA AR BUTTON + STATUS (created by stageAdapter.js) */
+.ar-btn {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  color: #14201a;
+  background: var(--gold);
+  border: none;
+  padding: 12px 18px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  transition: background 180ms ease, transform 120ms ease;
+}
+
+.ar-btn:active { transform: scale(0.97); }
+
+.ar-btn.is-on {
+  background: #e05a47;
+  color: #fff;
+}
+
+.ar-status {
+  display: none;
+  position: absolute;               /* hangs under the buttons, so a long message never widens the bar over the side panel */
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 40px));
+  font-size: 12px;
+  line-height: 1.35;
+  color: #eef3ec;
+  background: rgba(20, 32, 26, 0.86);
+  padding: 8px 12px;
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+}
+
+.ar-status.show { display: block; }
+
+/* ?debug overlay */
+.ar-debug {
+  position: fixed;
+  left: 8px;
+  top: 96px;
+  z-index: 40;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #b6f0c0;
+  font: 11px/1.35 ui-monospace, Menlo, monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* BEE ACTIVITY LABEL (stageAdapter.js moves it above the main bee) */
+.bee-label-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;                      /* above the 3D canvas, below the panels */
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bee-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px 6px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(244, 212, 105, 0.96);
+  border: 2px solid rgba(255, 238, 170, 0.95);
+  color: #3a2f12;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(40, 30, 0, 0.28);
+  opacity: 0;
+  transition: opacity 180ms ease;
+  will-change: transform;
+}
+
+.bee-label.show { opacity: 1; }
+
+.bee-label-star {
+  color: #9b6f08;
+  font-size: 13px;
+}
+
+.bee-label.swap .bee-label-text { animation: bee-label-swap 320ms ease-out; }
+
+@keyframes bee-label-swap {
+  from { opacity: 0.2; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bee-label.swap .bee-label-text { animation: none; }
+}
+
+/* Phone grip / summary: hidden unless the layout is the bottom sheet */
+.sheet-grip { display: none; }
 
 .mode-pill {
   display: inline-flex;
@@ -780,36 +898,219 @@ body {
   color: var(--text-dim);
 }
 
+/* ───────────────────────── PHONES: charts as a bottom sheet ─────────────────────────
+   js/sheet.js sets --sheet-h (current sheet height), --dock-o (timeline dock opacity) and data-sheet="peek|half|full" on #hud-root. */
 @media (max-width: 768px) {
-  .side-panel {
+  .side-panel,
+  .hud-root:not(.panel-open) .side-panel {
     top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    height: 52vh;
+    height: var(--sheet-h, 108px);
+    padding: 0 16px calc(14px + env(safe-area-inset-bottom, 0px));
     border-right: none;
     border-top: 1px solid var(--border-subtle);
-    border-radius: 18px 18px 0 0;
-    transform: translateY(0);
+    border-radius: 20px 20px 0 0;
+    transform: none;
+    transition: none;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35);
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
-  .hud-root:not(.panel-open) .side-panel {
-    transform: translateY(calc(52vh + 20px));
+  .hud-root[data-sheet="peek"] .side-panel { overflow: hidden; }
+
+  /* grip + summary: sticks to the top of the sheet while the content scrolls beneath it */
+  .sheet-grip {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin: 0 -16px 10px;
+    padding: 0 16px 8px;
+    background: var(--bg-panel);
+    border-radius: 20px 20px 0 0;
+    cursor: grab;
+    touch-action: none;                 /* vertical drags move the sheet instead of scrolling the page */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    outline-offset: -2px;
   }
 
-  .bottom-stage-ui {
-    left: 14px !important;
+  .hud-root.sheet-dragging .sheet-grip { cursor: grabbing; }
+
+  .sheet-handle {
+    display: block;
+    width: 44px;
+    height: 5px;
+    margin: 8px auto 8px;
+    border-radius: 3px;
+    background: var(--text-dim);
+    opacity: 0.8;
+  }
+
+  .peek-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .peek-score {
+    min-width: 62px;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 1px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: var(--gold);
+    color: #121a15;
+    font-weight: 800;
+    font-size: 24px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .peek-score small { font-size: 12px; font-weight: 700; }
+
+  .peek-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .peek-title {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .peek-sub {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .peek-chevron {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    position: relative;
+  }
+
+  .peek-chevron::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-left: 2px solid var(--gold);
+    border-top: 2px solid var(--gold);
+    transform: translate(-50%, -30%) rotate(45deg);    /* points up: "open" */
+    transition: transform 200ms ease;
+  }
+
+  .hud-root[data-sheet="half"] .peek-chevron::before,
+  .hud-root[data-sheet="full"] .peek-chevron::before { transform: translate(-50%, -70%) rotate(225deg); }   /* points down: "close" */
+
+  .peek-chips {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 9px;
+  }
+
+  .peek-chip {
+    font-size: 12px;
+    font-weight: 650;
+    padding: 4px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    white-space: nowrap;
+  }
+
+  /* once the sheet is open the factor cards say the same thing, so the chips go */
+  .hud-root[data-sheet="half"] .peek-chips,
+  .hud-root[data-sheet="full"] .peek-chips { display: none; }
+
+  .peek-chip.warn { border-color: var(--gold-soft); }
+  .peek-chip.block { border-color: rgba(226, 90, 72, 0.7); color: #ffb4a8; }
+
+  /* the drawer buttons are replaced by the grip */
+  #btn-collapse-inside,
+  .floating-toggle,
+  .hud-root:not(.panel-open) .floating-toggle { display: none; }
+
+  .panel-top-bar { margin-bottom: 12px; }
+
+  .panel-header .eyebrow,
+  #tab-now .panel-header { display: none; }          /* the summary strip already shows the score */
+
+  .panel-footer { padding-bottom: 6px; }
+
+  /* top bar: [Start Camera AR] .......... [Live | Replay], status text on its own line below */
+  .top-right-controls {
+    left: 14px;
     right: 14px;
-    bottom: calc(52vh + 10px);
-    transition: bottom var(--ease-panel);
+    max-width: none;
+    justify-content: space-between;
   }
 
+  .top-right-controls .ar-status { left: 0; right: 0; width: auto; max-width: none; }
+
+  /* timeline dock rides on top of the sheet */
+  .bottom-stage-ui,
   .hud-root:not(.panel-open) .bottom-stage-ui {
-    bottom: 14px;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--sheet-h, 108px) + 10px);
+    gap: 8px;
+    transition: none;
+    opacity: var(--dock-o, 1);
   }
 
-  .timeline-caption {
-    display: none;
-  }
+  .hud-root.dock-off .bottom-stage-ui { visibility: hidden; pointer-events: none; }
+  .hud-root.dock-off .bottom-stage-ui * { pointer-events: none; }
+
+  .bottom-meta-row { align-items: center; }
+  .prov-sub,
+  .timeline-caption { display: none; }
+
+  .provenance-pill { padding: 6px 11px; }
+  .outline-pill { padding: 7px 13px; font-size: 12px; }
+
+  .timeline-dock { padding: 8px 12px 9px; }
+  .timeline-header { margin-bottom: 6px; }
+  .hour-block { height: 9px; }
+
+  /* with the sheet half open or camera AR running, the dock keeps only the timeline */
+  .hud-root[data-sheet="half"] .bottom-meta-row,
+  body.ar-active .bottom-meta-row { display: none; }
+
+  .time-scrubber { min-height: 24px; }              /* easier to grab with a thumb */
+}
+
+/* phones held sideways: a short screen, so the timeline dock is reduced to its bare strip */
+@media (max-height: 480px) and (orientation: landscape) {
+  .bottom-meta-row,
+  .timeline-caption { display: none; }
+  .timeline-dock { padding: 6px 12px 7px; }
+  .timeline-header { margin-bottom: 4px; }
 }
