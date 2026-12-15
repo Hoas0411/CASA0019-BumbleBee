@@ -4,13 +4,13 @@ import { createImageARController } from "../ar/image-ar.js";
 import { applyViewportToThreeCamera } from "./viewport.js";
 import { STEEP_ORIGINALS } from "../ar/steep-data.js";
 
-const BUILD = "2026-12-14d";   // shown by ?debug, so a phone can tell which version of the page it really loaded
+const BUILD = "2026-12-15c";   // shown by ?debug, so a phone can tell which version of the page it really loaded
 
 // Loads MindAR directly in the browser without needing a Vite/esbuild bundle
 async function loadMindAR() {
   if (globalThis.__BUMBLEBEE_MINDAR) return globalThis.__BUMBLEBEE_MINDAR;
   if (globalThis.MINDAR?.IMAGE) return globalThis.MINDAR.IMAGE;
-  const mod = await import("https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js");
+  const mod = await import("../vendor/mind-ar/mindar-image.prod.js");
   const lib = mod.Controller ? mod : (mod.default || globalThis.MINDAR?.IMAGE);
   if (!lib?.Controller) throw new Error("MindAR Controller could not be loaded.");
   globalThis.__BUMBLEBEE_MINDAR = lib;
@@ -269,7 +269,9 @@ export class StageAdapter {
         this.park.resize?.();
       }
     }
-    if (message && state !== "stopped") {
+    // Once the model is recognised there is nothing to tell the person: the banner would only cover the view (it comes back when the model
+    // is lost or an error needs reading). The ?debug overlay below is separate and only exists when the page is opened with ?debug.
+    if (message && state !== "stopped" && state !== "tracking") {
       this.statusEl.textContent = message;
       this.statusEl.classList.add("show");
     } else {
