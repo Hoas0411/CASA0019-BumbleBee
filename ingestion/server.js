@@ -684,7 +684,8 @@ const mqttClient = mqtt.connect(MQTT_URL, {
 
 mqttClient.on("connect", () => {
   runtime.mqttConnected = true;
-  console.log(`[MQTT] Connected to ${MQTT_URL}`);
+  // never print the broker password
+  console.log(`[MQTT] Connected to ${MQTT_URL.replace(/\/\/([^:@/]+):[^@/]*@/, "//$1:***@")}`);
   mqttClient.subscribe([TOPIC_CONTROL, TOPIC_DEVICE_STATUS], { qos: 1 });
   if (runtime.latestPacket) {
     mqttClient.publish(TOPIC_STATE, JSON.stringify(runtime.latestPacket), {
