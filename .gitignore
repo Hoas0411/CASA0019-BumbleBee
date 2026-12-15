@@ -2,3 +2,6 @@
 .stl
 dist/
 node_modules/
+
+# WiFi credentials for the Arduino sketches
+arduino_secrets.h
