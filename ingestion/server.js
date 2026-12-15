@@ -5,6 +5,8 @@ const mqtt = require("mqtt");
 // ---------------- CONFIGURATION ----------------
 const PORT = Number(process.env.PORT) || 3000;
 const MQTT_URL = process.env.MQTT_URL || "mqtt://broker:1883";
+// the broker address without the password, for logs and the monitor API
+const MQTT_URL_SAFE = MQTT_URL.replace(/\/\/([^:@/]+):[^@/]*@/, "//$1:***@");
 const TOPIC_PREFIX =
   process.env.MQTT_TOPIC_PREFIX || "student/CASA0019/bumblebee/qeop/pollinator";
 
@@ -684,7 +686,7 @@ const mqttClient = mqtt.connect(MQTT_URL, {
 
 mqttClient.on("connect", () => {
   runtime.mqttConnected = true;
-  console.log(`[MQTT] Connected to ${MQTT_URL}`);
+  console.log(`[MQTT] Connected to ${MQTT_URL_SAFE}`);
   mqttClient.subscribe([TOPIC_CONTROL, TOPIC_DEVICE_STATUS], { qos: 1 });
   if (runtime.latestPacket) {
     mqttClient.publish(TOPIC_STATE, JSON.stringify(runtime.latestPacket), {
@@ -789,7 +791,7 @@ app.get("/api/monitor", (req, res) => {
     generator_online: generatorOnline,
     last_ingest_age_ms: lastIngestAgeMs,
     mqtt_connected: runtime.mqttConnected,
-    mqtt_broker: MQTT_URL,
+    mqtt_broker: MQTT_URL_SAFE,
     topic_prefix: TOPIC_PREFIX,
     physical_device_online: runtime.physicalDeviceOnline,
     active_mode: runtime.mode,
