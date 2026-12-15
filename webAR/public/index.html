@@ -7,16 +7,16 @@
   <title>QEOP · Pollinator Foraging Twin</title>
   <link rel="stylesheet" href="./style.css" />
 
-  <!-- External lightweight runtime deps (no bundler needed for Docker/local marking) -->
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- Runtime libraries are served from ./vendor (see vendor/README.md), not from a CDN: a network that cannot reach unpkg/jsDelivr would get an empty page -->
+  <script src="./vendor/mqtt/mqtt.min.js"></script>
+  <script src="./vendor/chartjs/chart.umd.js"></script>
 
   <!-- ES Module import map so your teammate's Three.js code drops in cleanly -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
   </script>
