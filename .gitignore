@@ -1,2 +1,4 @@
-.stl
 .glb
+.stl
+dist/
+node_modules/

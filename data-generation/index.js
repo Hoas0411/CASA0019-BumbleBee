@@ -25,6 +25,7 @@ const state = {
   windBaseMs: 2.2,     // m/s steady breeze
   windGustMs: 0.0,     // m/s temporary gust that decays over ticks
   humidityPct: 68.0,   // % relative humidity
+  windDirDeg: 225.0,   // ° the wind blows from (drifts slowly)
 };
 
 function generateNextReading() {

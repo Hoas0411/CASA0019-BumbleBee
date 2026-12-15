@@ -9,10 +9,13 @@ import { glProjection, parkMatrixFromWorld, placementMatrix, normalizePlacement,
 import { TARGET_MIND_B64 } from './target-data.js';
 import { STEEP_MIND_B64, STEEP_COPIES, STEEP_ORIGINALS } from './steep-data.js';
 import { imageHomography, rigidFromHomography } from './oblique.js';
+import { createOrientationSensor } from './orientation.js';
+import { createPoseAnchor, ANCHOR_STEADINESS } from './pose-anchor.js';
 
 // "Scan the model": image-target AR. MindAR's feature matcher finds the target and its template tracker follows it; this controller turns
 // that pose into the park anchor and the virtual model rises over it. Recognition matches natural features, so it needs texture, light and
-// a view not too far from overhead.
+// a view not too far from overhead. When the phone's motion sensor is available it is combined with the picture (pose-anchor.js): the model
+// is then fixed in the room like a real object, so it neither shimmers when the phone is still nor flies about when the phone is shaken.
 
 const FOCAL_KEY = 'bumblebee-frame-focal-v1';     // shared with the marker base: same phone camera, same focal length
 const DEFAULT_FOCAL = 0.75;                        // focal length / long image side for a typical phone main camera
@@ -20,8 +23,9 @@ const ANALYSIS_LONG_SIDE = 720;
 const TRACKING_LEVEL = 0;                          // which copy of the target the tracker follows: 0 = 256 px (finer), 1 = MindAR's default 128 px
 const HOLD_MS = 450;                               // keep the last pose through a few missed frames
 const REPLAY_AFTER_MS = 6000;                      // the build-up replays only if the model was out of sight this long (a quick tilt away and back just fades the model in)
-const PLACEMENT_KEY = 'bumblebee-image-placement-v2';      // v2: the default model size is now 2x the drawing
+const PLACEMENT_KEY = 'bumblebee-image-placement-v3';      // v3: the default model size is now 3x the drawing (v2 = 2x; a bumped key drops sizes saved by older versions)
 const STEADINESS_KEY = 'bumblebee-steadiness-v1';           // 'quick' | 'balanced' | 'steady'
+const DEFAULT_STEADINESS = 'steady';                        // the model is shown large (3x), so a little less shake at rest is worth a touch more lag when the phone moves fast
 const UPGRADE_AFTER_MS = 2000;                    // model not found for this long (at the start, or after losing it): also look for it from steep angles
 const SIZE_KEY = 'bumblebee-analysis-size-v1';               // "WxH": frame size the engine was last built for (prepared before the camera answers)
 const store = {
@@ -71,12 +75,15 @@ export function plausiblePose(matrix) {
   return height > 1;
 }
 
-export function createImageARController({ park, onStatus = () => {}, onPlacementChange = () => {}, loadLibrary = defaultLoadLibrary, targetBuffer = decodeTarget, steepTargetBuffer = decodeSteepTarget, steepCopies = STEEP_COPIES, steepOriginals = STEEP_ORIGINALS, upgradeAfterMs = UPGRADE_AFTER_MS, debug = false, placement: initialPlacement = {}, steadiness: initialSteadiness, replayAfterMs = REPLAY_AFTER_MS }) {
+export function createImageARController({ park, onStatus = () => {}, onPlacementChange = () => {}, loadLibrary = defaultLoadLibrary, targetBuffer = decodeTarget, steepTargetBuffer = decodeSteepTarget, steepCopies = STEEP_COPIES, steepOriginals = STEEP_ORIGINALS, upgradeAfterMs = UPGRADE_AFTER_MS, debug = false, placement: initialPlacement = {}, steadiness: initialSteadiness, replayAfterMs = REPLAY_AFTER_MS, gyro = true, orientationSensor = createOrientationSensor(), anchorOptions = {} }) {
   let video = null, stream = null, controller = null, resizeObserver = null, saved = null;
   let active = false, starting = false, generation = 0, lastState = '';
   const envelope = createTrackingEnvelope({ replayAfter: replayAfterMs });
-  let steadiness = POSE_STEADINESS[initialSteadiness] ? initialSteadiness : POSE_STEADINESS[store.get(STEADINESS_KEY)] ? store.get(STEADINESS_KEY) : 'balanced';
+  let steadiness = POSE_STEADINESS[initialSteadiness] ? initialSteadiness : POSE_STEADINESS[store.get(STEADINESS_KEY)] ? store.get(STEADINESS_KEY) : DEFAULT_STEADINESS;
   const filter = createPoseFilter(POSE_STEADINESS[steadiness]);
+  const sensor = orientationSensor;
+  let useGyro = !!gyro, gyroDrawn = false;                    // useGyro: the sensor may be used at all; gyroDrawn: this frame's model comes from the anchor
+  const anchor = createPoseAnchor({ sensor, options: anchorOptions, positionOptions: ANCHOR_STEADINESS[steadiness] });
   const cameraLight = createCameraLightSampler(light => park.setCameraLight?.(light));
   const rootMatrix = new Matrix4(), pose = new Matrix4(), smoothed = new Matrix4();
   let latest = null, version = 0, lastUpdateAt = null, lostSince = null, lastDebugReport = 0, filteredVersion = -1, filteredAt = 0;
@@ -142,7 +149,7 @@ export function createImageARController({ park, onStatus = () => {}, onPlacement
     stream = null;
     if (video) { video.pause(); video.srcObject = null; video.remove(); video = null; }
     latest = null; lastUpdateAt = null; lostSince = null; steep = false; upgrading = false;
-    envelope.reset(); filter.reset(); cameraLight.reset();
+    envelope.reset(); filter.reset(); cameraLight.reset(); anchor.reset(); sensor.stop(); gyroDrawn = false;
     park.setCameraLight?.({ brightness: 1, warmth: 0 });
     park.setTrackingVisibility?.(1);
     if (saved) {
@@ -342,6 +349,8 @@ export function createImageARController({ park, onStatus = () => {}, onPlacement
     }
     starting = true; lastState = ''; timings = { t0: performance.now() };
     const run = ++generation;
+    // The motion sensor needs the user's permission on iPhone / iPad, which Safari only asks for inside a tap: so before the first await.
+    if (useGyro) sensor.request().catch(() => {});
     report('loading', 'Preparing recognition. Please allow the rear camera.');
     try {
       // The permission request must start inside the user's tap.
@@ -412,7 +421,7 @@ export function createImageARController({ park, onStatus = () => {}, onPlacement
       park.root.visible = false;
       park.setTrackingVisibility?.(0);
       active = true; starting = false;
-      latest = null; lastUpdateAt = null; lostSince = null; filteredVersion = -1; envelope.reset(); filter.reset(); cameraLight.reset();
+      latest = null; lastUpdateAt = null; lostSince = null; filteredVersion = -1; envelope.reset(); filter.reset(); cameraLight.reset(); anchor.reset();
       resizeObserver = new ResizeObserver(fitViewport);
       resizeObserver.observe(container);
       fitViewport();
@@ -446,28 +455,44 @@ export function createImageARController({ park, onStatus = () => {}, onPlacement
     // A long frame (heavy render, page stall) delays the recogniser's events too; it must not count as losing the model.
     const stall = lastUpdateAt == null ? 0 : Math.min(2000, Math.max(0, now - lastUpdateAt - 120));
     lastUpdateAt = now;
-    const detected = !!latest && now - latest.at < HOLD_MS + stall;
+    const imageSeen = !!latest && now - latest.at < HOLD_MS + stall;
+    // With the motion sensor the model stays where it was for a few seconds after the print leaves the picture (a shake, a step too close).
+    const held = !imageSeen && useGyro && anchor.holding(now);
+    const detected = imageSeen || held;
     const tracking = envelope.step(detected, now);
-    cameraLight.update(video, now, detected);
+    cameraLight.update(video, now, imageSeen);
     if (detected) {
-      lostSince = null;
-      // The filter learns from recogniser measurements (about 20-30 per second), not from render frames: only a new measurement advances
-      // it, in between it just eases the displayed pose.
-      const fresh = latest.version !== filteredVersion;
-      const measurementDt = fresh ? (filteredVersion < 0 ? 1 / 30 : Math.max(0, (latest.at - filteredAt) / 1000)) : dt;
-      pose.fromArray(latest.elements);
-      const next = filter.update(pose, measurementDt, tracking.snapPose || resnap, fresh); if (fresh) resnap = false;
-      if (fresh) { filteredVersion = latest.version; filteredAt = latest.at; }
-      if (next) smoothed.copy(next);
+      if (imageSeen) {
+        lostSince = null;
+        // The filter learns from recogniser measurements (about 20-30 per second), not from render frames: only a new measurement advances
+        // it, in between it just eases the displayed pose.
+        const fresh = latest.version !== filteredVersion;
+        const measurementDt = fresh ? (filteredVersion < 0 ? 1 / 30 : Math.max(0, (latest.at - filteredAt) / 1000)) : dt;
+        pose.fromArray(latest.elements);
+        const snap = tracking.snapPose || resnap;
+        const next = filter.update(pose, measurementDt, snap, fresh); if (fresh) resnap = false;
+        if (fresh) { filteredVersion = latest.version; filteredAt = latest.at; if (useGyro) anchor.measure(pose, latest.at, snap); }
+        if (next) smoothed.copy(next);
+      } else {
+        if (lostSince == null) lostSince = now;
+        if (!steep && !upgrading && now - lostSince > upgradeAfterMs) upgradeRecognition();
+      }
+      // Drawn from the anchor (the sensor says how the phone is turned, the picture where the model stands) once it has settled; until then,
+      // and whenever the sensor is missing or disagrees, from the picture alone.
+      const anchored = useGyro ? anchor.output(now) : null;
+      gyroDrawn = !!anchored && (anchor.settled || !imageSeen);
+      if (gyroDrawn) smoothed.copy(anchored);
       // The filter works on the pose of the model itself; the placement (flat / upright) is composed afterwards, so nudging the model never
       // disturbs the plausibility test or the smoothing state.
       park.root.matrix.multiplyMatrices(smoothed, placementM);
       park.root.matrixWorldNeedsUpdate = true;
-      const detail = debug ? ` · ${stats.fps} fps · ${Math.round(stats.dist)} cm · elev ${Math.round(stats.elevation)}° · ok ${stats.tracked}/rej ${stats.rejected} · f ${focalRel.toFixed(3)}` : '';
-      report('tracking', `Recognised the model · move around it, keep it in view.${detail}`, { tracking: true, force: debug && now - lastDebugReport > 300 });
+      const detail = debug ? ` · ${stats.fps} fps · ${Math.round(stats.dist)} cm · elev ${Math.round(stats.elevation)}° · ok ${stats.tracked}/rej ${stats.rejected} · f ${focalRel.toFixed(3)} · motion sensor ${gyroDrawn ? 'on' : sensor.state}` : '';
+      const hint = sensor.state === 'denied' ? ' Allow Motion & Orientation for Safari in Settings for a steadier model.' : '';
+      report('tracking', `Recognised the model · move around it, keep it in view.${hint}${detail}`, { tracking: true, force: debug && now - lastDebugReport > 300 });
       if (debug && now - lastDebugReport > 300) lastDebugReport = now;
       if (tracking.playIntro) park.playIntro?.();
     } else {
+      gyroDrawn = false;
       if (lostSince == null) lostSince = now;
       if (!steep && !upgrading && now - lostSince > upgradeAfterMs) upgradeRecognition();
       if (tracking.transition === 'lost') report('lost', 'Lost sight of the model · aim the camera back at it.', { tracking: false });
@@ -504,12 +529,15 @@ export function createImageARController({ park, onStatus = () => {}, onPlacement
     get steadiness() { return steadiness; },
     setSteadiness(level) {
       if (!POSE_STEADINESS[level]) return steadiness;
-      steadiness = level; filter.setOptions(POSE_STEADINESS[level]); store.set(STEADINESS_KEY, level);
+      steadiness = level; filter.setOptions(POSE_STEADINESS[level]); anchor.setPositionOptions(ANCHOR_STEADINESS[level]); store.set(STEADINESS_KEY, level);
       return steadiness;
     },
+    /** Use the phone's motion sensor with the picture (on by default); off = the picture alone, as before. */
+    get gyroEnabled() { return useGyro; },
+    setGyro(on) { useGyro = !!on; if (!useGyro) { anchor.reset(); gyroDrawn = false; } else if (active) sensor.request().catch(() => {}); return useGyro; },
     /** Rebuild the recogniser to find the model from steep viewing angles too (done by itself after a while without the model). */
     upgradeRecognition() { return upgradeRecognition(); },
-    get diagnostics() { return { ...stats, steep, focal: focalRel, timings: { ...timings }, world: lastWorld, target: lastTarget, tag: lastTag, analysis: analysisSize }; },
+    get diagnostics() { return { ...stats, steep, gyro: { sensor: sensor.state, used: gyroDrawn, ...anchor.stats }, focal: focalRel, timings: { ...timings }, world: lastWorld, target: lastTarget, tag: lastTag, analysis: analysisSize }; },
     get isActive() { return active; },
     refit: fitViewport,
     get isStarting() { return starting; },

@@ -549,7 +549,7 @@ async function fetchLiveQeopWeather(force = false) {
 
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${QEOP_LAT}&longitude=${QEOP_LON}` +
-    `¤t=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,uv_index&wind_speed_unit=ms`;
+    `&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,uv_index&wind_speed_unit=ms`;
 
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(6000) });

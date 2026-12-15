@@ -39,7 +39,7 @@ export function glProjection(focalPx, width, height, near = 0.3, far = 300) {
 }
 
 
-export const DEFAULT_PLACEMENT = Object.freeze({ layout: 'upright', scale: 2, raise: 0, out: 0, spin: 0 });
+export const DEFAULT_PLACEMENT = Object.freeze({ layout: 'upright', scale: 3, raise: 0, out: 0, spin: 0 });   // scale: model width / printed width (3 = three times the drawing; pinch changes it on the phone)
 export const SCALE_RANGE = Object.freeze({ min: 0.5, max: 8 });
 export function normalizePlacement(input = {}) {
   const number = (value, fallback, min, max) => { const n = Number(value); return Number.isFinite(n) ? MathUtils.clamp(n, min, max) : fallback; };

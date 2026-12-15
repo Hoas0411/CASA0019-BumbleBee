@@ -10,6 +10,7 @@ class DataClient {
     this.latest = null;
     this.history = [];
     this.monitor = null;
+    this.demo = null;       // the in-page backend (demoBackend.js), used when there is no server behind the page
   }
 
   start() {
@@ -25,17 +26,35 @@ class DataClient {
         fetch(`${CONFIG.API_BASE}/history`),
         fetch(`${CONFIG.API_BASE}/latest`),
       ]);
-      if (histRes.ok) {
-        const hist = await histRes.json();
-        this.history = Array.isArray(hist.points) ? hist.points : [];
-        window.dispatchEvent(new CustomEvent("pollinator:history", { detail: this.history }));
-      }
-      if (latestRes.ok) {
-        const pkt = await latestRes.json();
-        if (pkt) this._handlePacket(pkt, false);
-      }
+      // A static host (GitHub Pages ...) answers 404 where the Docker backend would answer: there is no backend, so run one in the page.
+      if (!histRes.ok || !latestRes.ok) return this._startDemo();
+      const hist = await histRes.json();
+      this.history = Array.isArray(hist.points) ? hist.points : [];
+      window.dispatchEvent(new CustomEvent("pollinator:history", { detail: this.history }));
+      const pkt = await latestRes.json();
+      if (pkt) this._handlePacket(pkt, false);
     } catch {
-      // Backend offline (standalone preview): seed a clean sample packet
+      // No backend at all (page opened as a file, server stopped)
+      this._startDemo();
+    }
+  }
+
+  /** Run the weather generator and the foraging model inside the page (see demoBackend.js); falls back to one fixed sample if even that fails. */
+  async _startDemo() {
+    if (this.demo) return;
+    try {
+      const { createDemoBackend } = await import("./demoBackend.js");
+      if (this.mqttClient) { this.mqttClient.end(true); this.mqttClient = null; }   // there is no broker to keep reconnecting to
+      this.demo = createDemoBackend({ onPacket: (pkt) => this._handlePacket(pkt, true) });
+      this.history = this.demo.history().points;
+      window.dispatchEvent(new CustomEvent("pollinator:history", { detail: this.history }));
+      this._handlePacket(this.demo.latest, false);
+      this.connected = true;
+      window.dispatchEvent(new CustomEvent("pollinator:connection", { detail: { connected: true } }));
+      this.demo.start();
+      this._pollMonitor();
+    } catch (err) {
+      console.warn("[DataClient] In-page backend unavailable, showing a fixed sample:", err);
       this._handlePacket(this._fallbackPacket(), true);
     }
   }
@@ -70,6 +89,11 @@ class DataClient {
   }
 
   async _pollMonitor() {
+    if (this.demo) {
+      this.monitor = this.demo.monitor();
+      window.dispatchEvent(new CustomEvent("pollinator:monitor", { detail: this.monitor }));
+      return;
+    }
     try {
       const res = await fetch(`${CONFIG.API_BASE}/monitor`);
       if (!res.ok) return;
@@ -99,6 +123,7 @@ class DataClient {
   }
 
   async sendControl(cmd) {
+    if (this.demo) { await this.demo.control(cmd); return; }
     if (this.mqttClient && this.connected) {
       this.mqttClient.publish(TOPIC_CONTROL, JSON.stringify(cmd), { qos: 1 });
     }

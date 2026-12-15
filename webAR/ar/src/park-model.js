@@ -405,7 +405,7 @@ export function createParkModel({ avoid: reserved = [] } = {}) {
     const trunk = new THREE.Mesh(trunkGeo, trunkMat); trunk.castShadow = true; g.add(trunk);
     const crownMat = std(PAL.leaf[t.c]);
     treeMats.push({ mat: crownMat, base: new THREE.Color(PAL.leaf[t.c]) });
-    const crown = new THREE.Mesh(t.kind === 'cone' ? coneGeo : roundGeo, crownMat);
+    const crown = new THREE.Mesh(t.kind === 'cone' ? coneGeo : roundGeo, crownMat); crown.castShadow = true; g.add(crown);   // (the crown was never attached: only the bare trunks showed, like short brown sticks)
     g.rotation.y = seeded(i + 120) * 6.28; g.traverse(o => { o.userData.decor = true; }); root.add(g); meshes.push(trunk, crown);
     trees.push({ group: g, x: t.x, z: t.z, s: t.s, delay: .35 + seeded(i + 150) * .7 });
   });

@@ -13,7 +13,7 @@ Needs `npm ci` (for node_modules/mind-ar) and Playwright with Chromium (`pip ins
 The compiler runs inside headless Chromium because MindAR's feature extractor uses TensorFlow.js; it takes a few minutes
 with software rendering. Afterwards run `node tools/make-target-data.mjs <out.mind>` to embed it (see tools/target/README.md).
 """
-import base64, functools, http.server, shutil, socketserver, sys, tempfile, threading, time
+import base64, functools, http.server, os, shutil, socketserver, sys, tempfile, threading, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -50,7 +50,10 @@ httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Quiet, direct
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        launch = dict(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        if os.environ.get('CHROME_PATH'):                 # use an installed Chrome instead of Playwright's own Chromium: CHROME_PATH=/usr/bin/google-chrome
+            launch['executable_path'] = os.environ['CHROME_PATH']
+        browser = p.chromium.launch(**launch)
         page = browser.new_page()
         page.on('pageerror', lambda e: print('page error:', e, flush=True))
         page.on('requestfailed', lambda r: print('request failed:', r.url, flush=True))
