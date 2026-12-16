@@ -1,5 +1,12 @@
 # CASA0019 · BumbleBee
 
+**Physical Device**
+
+<p align="center">
+  <img src="docs/images/physical_device_front.jpg" width="48%">
+  <img src="docs/images/physical_device_back.jpg" width="48%">
+</p>
+
 **How does today's weather change what a bumblebee can do in Queen Elizabeth Olympic Park?**
 
 BumbleBee turns weather data into a *foraging score* for bumblebees (*Bombus*) in Queen Elizabeth Olympic Park (QEOP), London, and shows it three ways: a live dashboard, an animated 3D model of the park, and a camera AR experience in which the painted 3D-printed park model comes to life on a phone.
