@@ -46,6 +46,7 @@ const float DEG_PER_STEP = 1.0;             // servo speed: 1 degree every 20 ms
 const unsigned long STEP_MS = 20;
 
 const unsigned long DATA_TIMEOUT_MS = 600000UL;        // 10 min without a packet -> show "waiting"
+const unsigned long SILENCE_RECONNECT_MS = 180000UL;   // 3 min without any message -> drop the connection and connect again
 // -------------------------------------------
 
 WiFiClient wifi;
@@ -57,6 +58,7 @@ float currentAngle = 90.0;
 float targetAngle  = 90.0;
 int   lastScore    = -1;
 unsigned long lastStepMs = 0, lastPacketMs = 0, lastReconnectMs = 0;
+unsigned long lastHeardMs = 0;        // last time the broker sent anything, or the time we connected
 bool haveData = false;
 
 float scoreToAngle(float score) {
@@ -109,6 +111,7 @@ String factorLed(const String& s, int factorsAt, const char* name) {
 
 // called by the MQTT library when a packet arrives
 void onMqttMessage(int messageSize) {
+  lastHeardMs = millis();
   if (messageSize > 12000) {                       // far bigger than any real packet: skip it
     while (mqtt.available()) mqtt.read();
     Serial.println("packet too large - ignored");
@@ -183,6 +186,7 @@ bool connectMqtt() {
     return false;
   }
   mqtt.subscribe(TOPIC_STATE);
+  lastHeardMs = millis();
   Serial.print("MQTT: subscribed to ");
   Serial.println(TOPIC_STATE);
   return true;
@@ -218,6 +222,14 @@ void loop() {
     }
   } else {
     mqtt.poll();
+    // The scoring service publishes every minute. A long silence means the connection is dead even though
+    // it still looks open (this happens after hours on WiFi): close everything and connect again.
+    if (millis() - lastHeardMs > SILENCE_RECONNECT_MS) {
+      Serial.println("MQTT: silent for 3 minutes - reconnecting");
+      mqtt.stop();
+      WiFi.disconnect();
+      lastHeardMs = millis();
+    }
   }
 
   // no fresh data: say so on the LEDs, leave the bee where it is
