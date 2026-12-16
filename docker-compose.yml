@@ -38,6 +38,8 @@ services:
       - ./webAR/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./webAR/public:/usr/share/nginx/html:ro
       - ./webAR/ar/src:/usr/share/nginx/ar:ro
+      - ./presentation:/usr/share/nginx/presentation:ro
+
     depends_on:
       - ingestion
       - broker

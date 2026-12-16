@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QEOP Pollinator Twin - Data Device</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="grid-container">
+        <div class="title">
+            <h1>Bumblebee Foraging Data Device</h1>
+        </div>
+
+        <div class="content">
+            <div class="text-description">
+                <p>
+                    <span class="title_content">DATASET</span>
+                    This Data Device uses real-time Queen Elizabeth Olympic Park weather from the Open-Meteo API alongside synthetic 24-hour weather cycle. Combined with QEOP Biodiversity Action Plan, live 0-100 Foraging Score is calculated and sent over MQTT.
+                </p>
+
+                <p>
+                    <span class="title_content">DATA DEVICE (Physical)</span>
+                    A linear gauge uses a rack-and-pinion servo mechanism to move a physical bumblebee according to current foraging score. Four colour-coded LEDs representing temperature, UV, wind, and rain turn green, amber, or red to highlight which weather factor is aiding or limiting bee activity. The Data is fetched via MQTT from the PiCloud.
+                </p>
+
+                <p>
+                    <span class="title_content">DATA DEVICE (Digital)</span>
+                    The WebAR Digital Twin displays an animated 3D QEOP next to the device. It shows live sun, cloud, rain, flower health, and bumblebee activity. It adds past 24hr, 7 day and 30 day data, active species, and controls to simulate different conditions.
+                </p>
+
+                <p>
+                    <span class="title_content">HOW TO</span>
+                    Scan the QR code to launch the WebAR app. Use the timeline scrubber or Live / Replay toggle to explore changing conditions, or open the data panel for charts. Watch the bees buzzing around and look at what they might be up to!
+                </p>
+            </div>
+
+            <div class="media">
+              
+                <div class="media-slot" data-label="Device Photo">
+                    <img id="device-image" src="https://i.ibb.co/67Ky64K8/front.jpg" alt="Physical Bumblebee Foraging Data Device">
+                </div>
+              
+                <div class="media-slot" data-label="Device Photo">
+                   <img id="device-image" src="https://i.ibb.co/HpFxnfRt/back.jpg" alt="Physical Bumblebee Foraging Data Device">
+                </div>
+    
+                <div class="media-slot" data-label="AR Demo Video">
+<div class="media-slot is-loaded">
+    <iframe
+        src="https://www.youtube.com/embed/qlw8g3Zmt2c?loop=1&playlist=qlw8g3Zmt2c"
+        title="AR Demo Video"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowfullscreen>
+    </iframe>
+</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="footer-title">
+                <h2>CE 2026 - 2027</h2>
+            </div>
+            <div class="group-name">
+                <p>Group BumbleBee</p>
+            </div>
+            <div class="github-link">
+        
+                <a target="_blank" rel="noopener noreferrer" href="https://github.com/Hoas0411/CASA0019-BumbleBee">GitHub Link</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
