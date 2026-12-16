@@ -84,7 +84,7 @@ const char* resetCauseText(uint8_t c) {
   if (c & PM_RCAUSE_POR)   return "power on";
   if (c & PM_RCAUSE_EXT)   return "reset button or upload";
   if (c & PM_RCAUSE_WDT)   return "hardware watchdog";
-  if (c & PM_RCAUSE_SYST)  return "restarted itself (watchdog or long silence)";
+  if (c & PM_RCAUSE_SYST)  return "software restart (after an upload, or the box restarted itself)";
   return "unknown";
 }
 bool haveData = false;
