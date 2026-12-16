@@ -46,7 +46,9 @@ const float DEG_PER_STEP = 1.0;             // servo speed: 1 degree every 20 ms
 const unsigned long STEP_MS = 20;
 
 const unsigned long DATA_TIMEOUT_MS = 600000UL;        // 10 min without a packet -> show "waiting"
-const unsigned long SILENCE_RECONNECT_MS = 180000UL;   // 3 min without any message -> drop the connection and connect again
+const unsigned long SILENCE_RECONNECT_MS = 150000UL;   // 2.5 min without a message -> reset the WiFi module and connect again
+const unsigned long SILENCE_RESTART_MS   = 420000UL;   // 7 min without a message   -> restart the whole board
+const unsigned long WATCHDOG_MS          = 45000UL;    // loop() stuck for 45 s      -> restart the whole board
 // -------------------------------------------
 
 WiFiClient wifi;
@@ -58,7 +60,33 @@ float currentAngle = 90.0;
 float targetAngle  = 90.0;
 int   lastScore    = -1;
 unsigned long lastStepMs = 0, lastPacketMs = 0, lastReconnectMs = 0;
-unsigned long lastHeardMs = 0;        // last time the broker sent anything, or the time we connected
+unsigned long lastHeardMs = 0;        // last message, or the last time we (re)connected
+unsigned long lastMessageMs = 0;      // last message only
+unsigned long lastStatusMs = 0;
+uint8_t resetCause = 0;
+
+// ---- watchdog ----
+// The WiFi library waits for the WiFi module with no time limit. If the module stops answering (for example
+// after a dip in the supply voltage when the servo starts), loop() stops inside the library for ever: the box
+// freezes and only unplugging it helps. This counter is raised every millisecond by the system tick, which keeps
+// running while loop() is stuck, and loop() sets it back to 0. If it reaches WATCHDOG_MS the board restarts
+// itself, which also resets the WiFi module - the same as unplugging and plugging in again.
+volatile uint32_t watchdogCount = 0;
+extern "C" int sysTickHook(void) {
+  if (++watchdogCount > WATCHDOG_MS) NVIC_SystemReset();
+  return 0;                            // 0 = carry on with the normal system tick
+}
+inline void feedWatchdog() { watchdogCount = 0; }
+
+const char* resetCauseText(uint8_t c) {
+  if (c & PM_RCAUSE_BOD33) return "brown-out: the 3.3 V supply dropped";
+  if (c & PM_RCAUSE_BOD12) return "brown-out: the core supply dropped";
+  if (c & PM_RCAUSE_POR)   return "power on";
+  if (c & PM_RCAUSE_EXT)   return "reset button or upload";
+  if (c & PM_RCAUSE_WDT)   return "hardware watchdog";
+  if (c & PM_RCAUSE_SYST)  return "restarted itself (watchdog or long silence)";
+  return "unknown";
+}
 bool haveData = false;
 
 float scoreToAngle(float score) {
@@ -111,7 +139,7 @@ String factorLed(const String& s, int factorsAt, const char* name) {
 
 // called by the MQTT library when a packet arrives
 void onMqttMessage(int messageSize) {
-  lastHeardMs = millis();
+  lastHeardMs = lastMessageMs = millis();
   if (messageSize > 12000) {                       // far bigger than any real packet: skip it
     while (mqtt.available()) mqtt.read();
     Serial.println("packet too large - ignored");
@@ -121,7 +149,12 @@ void onMqttMessage(int messageSize) {
   body.reserve(messageSize + 1);
   unsigned long t0 = millis();
   while ((int)body.length() < messageSize && millis() - t0 < 3000) {
-    if (mqtt.available()) body += (char)mqtt.read();
+    int c = mqtt.read();               // -1 while the rest of the packet is still on its way
+    if (c >= 0) body += (char)c;
+  }
+  if ((int)body.length() < messageSize) {
+    Serial.println("packet arrived incomplete - ignored");
+    return;
   }
 
   int fAt = afterKey(body, "foraging", 0);
@@ -162,15 +195,20 @@ bool connectWifi() {
   if (WiFi.status() == WL_CONNECTED) return true;
   Serial.print("WiFi: connecting to ");
   Serial.println(SECRET_WIFI_SSID);
+  feedWatchdog();
   WiFi.begin(SECRET_WIFI_SSID, SECRET_WIFI_PASS);
   unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(250);
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { feedWatchdog(); delay(250); }
+  feedWatchdog();
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("WiFi: failed");
     return false;
   }
   Serial.print("WiFi: connected, IP ");
-  Serial.println(WiFi.localIP());
+  Serial.print(WiFi.localIP());
+  Serial.print(", signal ");
+  Serial.print(WiFi.RSSI());
+  Serial.println(" dBm");
   return true;
 }
 
@@ -180,7 +218,10 @@ bool connectMqtt() {
   mqtt.setId(id);
   Serial.print("MQTT: connecting to ");
   Serial.println(MQTT_HOST);
-  if (!mqtt.connect(MQTT_HOST, MQTT_PORT)) {
+  feedWatchdog();
+  bool ok = mqtt.connect(MQTT_HOST, MQTT_PORT);
+  feedWatchdog();
+  if (!ok) {
     Serial.print("MQTT: failed, error ");
     Serial.println(mqtt.connectError());
     return false;
@@ -193,9 +234,12 @@ bool connectMqtt() {
 }
 
 void setup() {
+  resetCause = PM->RCAUSE.reg;
   Serial.begin(115200);
   unsigned long t0 = millis();
   while (!Serial && millis() - t0 < 3000) {}
+  Serial.print("BumbleBee box starting. Reason for this start: ");
+  Serial.println(resetCauseText(resetCause));
 
   strip.begin();
   strip.setBrightness(BRIGHTNESS);
@@ -206,13 +250,42 @@ void setup() {
 
   randomSeed(analogRead(A0) + millis());
   mqtt.onMessage(onMqttMessage);
+  mqtt.setKeepAliveInterval(20 * 1000L);     // ping every 20 s; the library drops a link that is silent for 40 s
+  mqtt.setConnectionTimeout(8 * 1000L);
+  WiFi.setTimeout(10000);
+
+  feedWatchdog();
+  Serial.print("WiFi module firmware ");
+  Serial.print(WiFi.firmwareVersion());
+  Serial.print(" (latest for this library: ");
+  Serial.print(WIFI_FIRMWARE_LATEST_VERSION);
+  Serial.println(")");
+  lastHeardMs = lastMessageMs = millis();
 
   connectWifi();
   connectMqtt();
 }
 
 void loop() {
+  feedWatchdog();
   unsigned long now = millis();
+
+  // once a minute: one line that says how the box is doing
+  if (now - lastStatusMs >= 60000) {
+    lastStatusMs = now;
+    Serial.print("status: up ");
+    Serial.print(now / 1000);
+    Serial.print(" s, WiFi ");
+    Serial.print(WiFi.status() == WL_CONNECTED ? "ok" : "DOWN");
+    Serial.print(" ");
+    Serial.print(WiFi.RSSI());
+    Serial.print(" dBm, MQTT ");
+    Serial.print(mqtt.connected() ? "ok" : "DOWN");
+    Serial.print(", last message ");
+    Serial.print((now - lastMessageMs) / 1000);
+    Serial.print(" s ago, this start: ");
+    Serial.println(resetCauseText(resetCause));
+  }
 
   // keep the connections alive; try again every 5 s when something is down
   if (WiFi.status() != WL_CONNECTED || !mqtt.connected()) {
@@ -223,13 +296,20 @@ void loop() {
   } else {
     mqtt.poll();
     // The scoring service publishes every minute. A long silence means the connection is dead even though
-    // it still looks open (this happens after hours on WiFi): close everything and connect again.
+    // it still looks open: reset the WiFi module and connect again.
     if (millis() - lastHeardMs > SILENCE_RECONNECT_MS) {
-      Serial.println("MQTT: silent for 3 minutes - reconnecting");
+      Serial.println("no message for 2.5 minutes - resetting the WiFi module and reconnecting");
       mqtt.stop();
-      WiFi.disconnect();
+      WiFi.end();                              // switches the module off; the next WiFi call resets and restarts it
       lastHeardMs = millis();
     }
+  }
+
+  // last resort: nothing at all for 7 minutes -> start again from zero, like unplugging the box
+  if (millis() - lastMessageMs > SILENCE_RESTART_MS) {
+    Serial.println("no message for 7 minutes - restarting the board");
+    delay(200);
+    NVIC_SystemReset();
   }
 
   // no fresh data: say so on the LEDs, leave the bee where it is
