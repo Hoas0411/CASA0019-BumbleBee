@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the static site (dist/)
         run: node tools/build-static.mjs
+      - name: Copy presentation backdrop into dist/
+        run: cp -r presentation dist/presentation
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v5
         with:
