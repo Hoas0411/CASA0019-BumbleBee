@@ -11,7 +11,7 @@
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
-  <!-- ES Module import map so your teammate's Three.js code drops in cleanly -->
+  <!-- ES Module import map -->
   <script type="importmap">
     {
       "imports": {
@@ -25,12 +25,12 @@
   <!-- 1. FULLSCREEN THREE.JS / WEBAR CANVAS LAYER -->
   <div id="ar-canvas-host" class="ar-stage" aria-label="Interactive 3D AR Scene"></div>
 
-  <!-- 2. FLOATING HUD & COLLAPSIBLE PANEL LAYER (pointer-events pass through to 3D) -->
-  <div id="hud-root" class="hud-root panel-open">
+  <!-- 2. FLOATING HUD & COLLAPSIBLE PANEL LAYER (starts closed on load) -->
+  <div id="hud-root" class="hud-root">
 
     <!-- LEFT COLLAPSIBLE CHARTS & DATA DRAWER -->
     <aside id="side-panel" class="side-panel" aria-label="Foraging weather and charts">
-      <!-- PHONE ONLY: grip + one-line summary. Always visible at the bottom; drag or tap to open the charts (see js/sheet.js) -->
+      <!-- PHONE ONLY: grip + one-line summary -->
       <div id="sheet-grip" class="sheet-grip" role="button" tabindex="0" aria-expanded="false" aria-controls="side-panel"
            aria-label="Charts: tap or drag to open and close">
         <span class="sheet-handle" aria-hidden="true"></span>
@@ -62,12 +62,11 @@
         </button>
       </div>
 
-      <!-- TAB 1: NOW (4 Weather Factor Cards + Humidity + Quick Scenarios) -->
+      <!-- TAB 1: NOW -->
       <section id="tab-now" class="tab-pane active">
         <header class="panel-header">
-          <div class="eyebrow">QEOP · FORAGING WEATHER</div>
           <h1 id="headline-layers" class="headline">Foraging score: --%</h1>
-          <p id="headline-sub" class="subhead">4 of 4 factors acceptable · Good weather for bees & plants</p>
+          <p id="headline-sub" class="subhead">4 of 4 factors acceptable · Good weather for bees</p>
         </header>
 
         <div class="factor-list">
@@ -75,7 +74,7 @@
             <div class="factor-left">
               <span class="factor-icon" aria-hidden="true">🌡</span>
               <div>
-                <div class="factor-label">Temperature · Gate</div>
+                <div class="factor-label">Temperature</div>
                 <div id="val-temp" class="factor-value">-- °C</div>
               </div>
             </div>
@@ -89,7 +88,7 @@
             <div class="factor-left">
               <span class="factor-icon" aria-hidden="true">💧</span>
               <div>
-                <div class="factor-label">Rain · Gate</div>
+                <div class="factor-label">Rain</div>
                 <div id="val-rain" class="factor-value">None</div>
               </div>
             </div>
@@ -103,7 +102,7 @@
             <div class="factor-left">
               <span class="factor-icon" aria-hidden="true">☀</span>
               <div>
-                <div class="factor-label">Sunlight · UV</div>
+                <div class="factor-label">Sunlight</div>
                 <div id="val-uv" class="factor-value">UV --</div>
               </div>
             </div>
@@ -117,7 +116,7 @@
             <div class="factor-left">
               <span class="factor-icon" aria-hidden="true">〰</span>
               <div>
-                <div class="factor-label">Wind · Level</div>
+                <div class="factor-label">Wind</div>
                 <div id="val-wind" class="factor-value">-- m/s</div>
               </div>
             </div>
@@ -128,15 +127,15 @@
           </article>
         </div>
 
-        <!-- Secondary Humidity / Pollen Modifier Strip -->
+        <!-- Secondary Humidity Strip -->
         <div id="humidity-banner" class="humidity-banner">
-          <span class="humidity-label">Humidity · Pollen modifier</span>
+          <span class="humidity-label">Humidity</span>
           <span id="val-humidity" class="humidity-val">--% RH · Optimal pollen</span>
         </div>
 
-        <!-- Compact Showcase Scenario Pills (drives MQTT -> AR + Physical Device) -->
+        <!-- Quick Scenarios -->
         <div class="scenario-box">
-          <div class="section-mini-title">Showcase Scenarios (Two-Way MQTT)</div>
+          <div class="section-mini-title">Scenarios</div>
           <div class="scenario-grid">
             <button class="chip-btn" data-scenario="spring_optimal">Spring</button>
             <button class="chip-btn" data-scenario="gusty_meadow">Windy</button>
@@ -146,15 +145,14 @@
         </div>
       </section>
 
-      <!-- TAB 2: 24H LIVE ROLLING STREAM CHART -->
+      <!-- TAB 2: 24H CHART -->
       <section id="tab-today" class="tab-pane">
         <header class="panel-header compact">
-          <div class="eyebrow">24H CYCLE</div>
-          <h2 class="section-title">Foraging suitability (0-100)</h2>
+          <h2 class="section-title">Foraging suitability (0–100)</h2>
         </header>
 
         <div class="overlay-selector">
-          <span class="mini-label">Overlay:</span>
+          <span class="mini-label">Overlay</span>
           <button class="mini-chip active" data-overlay="temp_c">Temp</button>
           <button class="mini-chip" data-overlay="wind_ms">Wind</button>
           <button class="mini-chip" data-overlay="rain_mm_h">Rain</button>
@@ -166,7 +164,7 @@
         </div>
 
         <div class="species-card">
-          <div class="section-mini-title">Likely Active QEOP Species</div>
+          <div class="section-mini-title">Active species</div>
           <ul id="species-list" class="species-list">
             <li>Waiting for stream…</li>
           </ul>
@@ -174,10 +172,9 @@
         </div>
       </section>
 
-      <!-- TAB 3: 7-DAY FLYABLE HOURS & 30-DAY HEATMAP (Reference Design) -->
+      <!-- TAB 3: 7-DAY & 30-DAY HISTORY -->
       <section id="tab-history" class="tab-pane">
         <header class="panel-header compact">
-          <div class="eyebrow">SEASONAL CONTEXT + LIVE TODAY</div>
           <h2 class="section-title">Flyable hours per day</h2>
         </header>
 
@@ -188,13 +185,13 @@
         <div class="heatmap-section">
           <div class="heatmap-header">
             <span class="section-mini-title">Last 30 days</span>
-            <span class="mini-label">Flyable hrs/day</span>
+            <span class="mini-label">hrs / day</span>
           </div>
           <div id="heatmap-grid" class="heatmap-grid" aria-label="30 day foraging hours heatmap"></div>
           <div class="heatmap-legend">
-            <span><i class="swatch l0"></i>0-1</span>
-            <span><i class="swatch l1"></i>1-4</span>
-            <span><i class="swatch l2"></i>5-8</span>
+            <span><i class="swatch l0"></i>0–1</span>
+            <span><i class="swatch l1"></i>1–4</span>
+            <span><i class="swatch l2"></i>5–8</span>
             <span><i class="swatch l3"></i>9+</span>
           </div>
           <p id="history-summary" class="eco-note">
@@ -203,17 +200,23 @@
         </div>
       </section>
 
-      <footer class="panel-footer">
-        Weather: Open-Meteo / Synthetic feed. Thresholds from <em>Bombus</em> foraging studies; species baseline from QEOP BAP (67 bee species).
-      </footer>
+    
     </aside>
 
-    <!-- FLOATING EXPAND TAB (visible when left drawer is collapsed) -->
-    <button id="btn-expand-panel" class="floating-toggle" aria-label="Open charts panel">
-      <span class="toggle-arrow">›</span>
-      <span class="toggle-text">Charts</span>
-      <span id="collapsed-score-pill" class="score-mini">--%</span>
-    </button>
+    <!-- FLOATING TOP-LEFT BAR (visible when left drawer is collapsed) -->
+    <div class="floating-left-bar">
+      <button id="btn-expand-panel" class="floating-toggle" aria-label="Open charts panel">
+        <span class="toggle-arrow" aria-hidden="true">›</span>
+        <span class="toggle-text">Charts</span>
+      </button>
+
+      <div id="collapsed-score-box" class="floating-score-box" role="status" aria-live="polite">
+        <span id="collapsed-score-dot" class="score-dot ok" aria-hidden="true"></span>
+        <span class="score-box-label">Foraging</span>
+        <span class="score-box-sep" aria-hidden="true">·</span>
+        <span id="collapsed-score-pill" class="score-box-value">--%</span>
+      </div>
+    </div>
 
     <!-- TOP-RIGHT MODE SWITCHER (Live | Replay) -->
     <div class="top-right-controls">
@@ -223,46 +226,33 @@
       </div>
     </div>
 
-    <!-- BOTTOM STAGE BAR: Provenance Badge + 24h Yellow Flyable-Hours Scrubber + About -->
+    <!-- BOTTOM STAGE BAR: About button + Clickable 24h Flyable-Hours Strip -->
     <div id="bottom-stage-ui" class="bottom-stage-ui">
       <div class="bottom-meta-row">
-        <div class="provenance-pill">
-          <span id="conn-dot" class="conn-dot"></span>
-          <div>
-            <div id="provenance-title" class="prov-title">Replay · Synthetic Cycle</div>
-            <div id="provenance-sub" class="prov-sub">Modelled foraging index · Sample data</div>
-          </div>
-        </div>
-
         <button id="btn-about-index" class="outline-pill">About this index</button>
       </div>
 
-      <!-- 24-Hour Flyable Hours Timeline Strip (inspired by top-right of reference) -->
       <div class="timeline-dock">
         <div class="timeline-header">
           <div class="timeline-left">
             <button id="btn-play-pause" class="play-btn" title="Play / Pause stream">❚❚</button>
             <span id="timeline-caption" class="timeline-caption">
-              Hours a bee could fly are yellow · synthetic cycle
+              Flyable hours in yellow · click a block to jump
             </span>
           </div>
           <span id="timeline-clock" class="timeline-clock">13:00</span>
         </div>
 
-        <!-- 24 hourly blocks -->
+        <!-- 24 clickable hourly blocks -->
         <div id="hour-blocks" class="hour-blocks" aria-label="24 hour flyability strip"></div>
 
-        <!-- Smooth time scrubber slider -->
-        <input
-          id="time-scrubber"
-          class="time-scrubber"
-          type="range"
-          min="0"
-          max="23.75"
-          step="0.25"
-          value="13"
-          aria-label="Scrub simulated hour of day"
-        />
+        <div class="hour-ticks" aria-hidden="true">
+          <span>00:00</span>
+          <span>06:00</span>
+          <span>12:00</span>
+          <span>18:00</span>
+          <span>23:00</span>
+        </div>
       </div>
     </div>
   </div>
@@ -276,7 +266,7 @@
       </div>
 
       <p class="modal-body-text">
-        The <strong>Foraging Suitability Index (0-100)</strong> combines Temperature (35%), Wind (25%), Rainfall (25%), and UV/Light (15%) with a biological limiting-factor gate (heavy rain, strong gusts, or cold collapse flight) and a secondary humidity modifier (>75% RH dampens pollen).
+        The <strong>Foraging Suitability Index (0–100)</strong> combines Temperature (35%), Wind (25%), Rainfall (25%), and UV/Light (15%) with a biological limiting-factor gate (heavy rain, strong gusts, or cold collapse flight) and a secondary humidity modifier (>75% RH dampens pollen).
       </p>
 
       <div class="monitor-grid">
@@ -298,9 +288,6 @@
         </div>
       </div>
 
-      <p class="modal-footnote">
-        Weather inputs are explicitly separated from historical QEOP species records (67 bee species, QEOP BAP 2025) and the modelled index.
-      </p>
     </div>
   </div>
 

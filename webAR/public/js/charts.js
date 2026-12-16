@@ -1,4 +1,4 @@
-// Renders the Now cards, fixed 24h synthetic cycle chart, 7d bar chart, 30d heatmap and timeline strip
+// Renders the Now cards, fixed 24h synthetic cycle chart, 7d bar chart, 30d heatmap and clickable timeline strip
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const BASE_WEEKLY_HOURS = [9, 11, 6, 0, 10, 12, 8];
@@ -41,7 +41,6 @@ function buildSynthetic24hSeries() {
     const sunArc = isDay ? Math.sin(((hourMod - 6) / 14) * Math.PI) : 0;
     const diurnalWave = Math.sin(((hourMod - 9) / 24) * 2 * Math.PI);
 
-    // Light passing afternoon shower at 15:00-16:00 so the Rain overlay & score dip are visible
     const rain_mm_h = h === 15 ? 1.4 : h === 16 ? 0.4 : 0.0;
     const uv_index = Number(clamp(5.8 * sunArc * (rain_mm_h > 0 ? 0.35 : 1), 0, 9).toFixed(2));
     const temp_c = Number(clamp(15.5 + 5.5 * diurnalWave - (rain_mm_h > 0 ? 1.6 : 0), 4, 30).toFixed(1));
@@ -70,7 +69,7 @@ function buildSynthetic24hSeries() {
 
 const SYNTHETIC_24H = buildSynthetic24hSeries();
 
-// predict whether each hour (0..23) is flyable based on curve + active rain/wind
+// Predict whether each hour (0..23) is flyable based on curve + active rain/wind
 function estimate24hFlyability(packet) {
   const rainNow = packet?.weather?.rain_mm_h ?? 0;
   const windNow = packet?.weather?.wind_ms ?? 2;
@@ -110,7 +109,6 @@ export class ChartsController {
   constructor(dataClient) {
     this.dataClient = dataClient;
     this.activeOverlay = "temp_c";
-    this.isScrubbing = false;
 
     this._initLiveChart();
     this._initWeeklyChart();
@@ -252,17 +250,23 @@ export class ChartsController {
     container.innerHTML = "";
 
     for (let h = 0; h < 24; h++) {
-      const block = document.createElement("div");
+      const block = document.createElement("button");
+      block.type = "button";
       block.className = "hour-block";
       block.dataset.hour = String(h);
-      block.title = `${String(h).padStart(2, "0")}:00`;
-      block.addEventListener("click", () => this.dataClient.setTimeHour(h));
+      const label = `${String(h).padStart(2, "0")}:00`;
+      block.title = `Jump to ${label}`;
+      block.setAttribute("aria-label", `Jump to ${label}`);
+      block.addEventListener("click", () => {
+        const clock = document.getElementById("timeline-clock");
+        if (clock) clock.textContent = label;
+        this.dataClient.setTimeHour(h);
+      });
       container.appendChild(block);
     }
   }
 
   _bindInteractions() {
-    // overlay toggles in 24h tab
     document.querySelectorAll(".mini-chip[data-overlay]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".mini-chip[data-overlay]").forEach((b) => b.classList.remove("active"));
@@ -271,23 +275,9 @@ export class ChartsController {
         this._refreshLiveChart();
       });
     });
-
-    // time scrubber
-    const scrubber = document.getElementById("time-scrubber");
-    if (scrubber) {
-      let scrubTimer = null;
-      scrubber.addEventListener("pointerdown", () => { this.isScrubbing = true; });
-      scrubber.addEventListener("pointerup", () => { this.isScrubbing = false; });
-      scrubber.addEventListener("input", () => {
-        const hour = Number(scrubber.value);
-        document.getElementById("timeline-clock").textContent = formatHour(hour);
-        clearTimeout(scrubTimer);
-        scrubTimer = setTimeout(() => this.dataClient.setTimeHour(hour), 140);
-      });
-    }
   }
 
-  // Kept as a no-op so app.js doesn't error; 24h chart stays fixed to the synthetic 00:00-24:00 cycle
+  // Kept as a no-op so app.js doesn't error; 24h chart stays fixed to the synthetic 00:00–24:00 cycle
   setHistory() {}
 
   update(packet) {
@@ -297,8 +287,8 @@ export class ChartsController {
     const factors = f.factors || {};
     const ctx = packet.ar_context || {};
 
-    // Primary headline: Foraging score; Subtitle: X of 4 factors acceptable + reason
     const score = f.score ?? 0;
+    const scoreState = score >= 70 ? "ok" : score >= 30 ? "warn" : "block";
     const acceptableCount = ["temp", "rain", "uv", "wind"].filter(
       (k) => (factors[k]?.led || "block") !== "block"
     ).length;
@@ -310,9 +300,14 @@ export class ChartsController {
         : score >= 30
           ? `${acceptableCount} of 4 factors acceptable · Constrained by ${f.limiting_factor}`
           : `${acceptableCount} of 4 factors acceptable · Unfavourable (${f.limiting_factor})`;
-    document.getElementById("collapsed-score-pill").textContent = `${score}%`;
 
-    // Phone bottom-sheet summary line (always visible, even when the sheet is closed)
+    // Closed-state standalone Foraging box
+    const collapsedVal = document.getElementById("collapsed-score-pill");
+    if (collapsedVal) collapsedVal.textContent = `${score}%`;
+    const collapsedDot = document.getElementById("collapsed-score-dot");
+    if (collapsedDot) collapsedDot.className = `score-dot ${scoreState}`;
+
+    // Phone bottom-sheet summary line
     const peekScore = document.getElementById("peek-score");
     if (peekScore) {
       peekScore.textContent = String(score);
@@ -321,7 +316,7 @@ export class ChartsController {
         score >= 70 ? "Good weather for bees" : score >= 30 ? `Limited by ${why || "weather"}` : `Unfavourable · ${why || "weather"}`;
     }
 
-    // 4 Cards
+    // 4 Factor Cards
     this._updateFactorCard("temp", `${Number(w.temp_c ?? 0).toFixed(1)} °C`, factors.temp?.led, {
       ok: "Pass", warn: "Cool", block: "Too cold",
     });
@@ -355,27 +350,19 @@ export class ChartsController {
       : "<li>Bumblebees sheltering in nest / foliage</li>";
     document.getElementById("ecological-note").textContent = ctx.note || "";
 
+    // Mode toggle + playback state + clock
     const isLive = packet.provenance?.weather_status === "live_open_meteo";
     const simHour = ctx.sim_hour ?? 12;
-    document.getElementById("provenance-title").textContent = isLive
-      ? `Live QEOP · ${formatHour(simHour)}`
-      : `Replay · ${packet.provenance?.scenario || "synthetic"} · ${formatHour(simHour)}`;
-    document.getElementById("provenance-sub").textContent = isLive
-      ? "Open-Meteo live weather · Modelled index"
-      : "Synthetic diurnal weather · Modelled index";
-
     document.getElementById("btn-mode-live").classList.toggle("active", isLive);
     document.getElementById("btn-mode-replay").classList.toggle("active", !isLive);
 
     const playBtn = document.getElementById("btn-play-pause");
     playBtn.textContent = packet.control?.paused ? "▶" : "❚❚";
 
-    if (!this.isScrubbing) {
-      document.getElementById("timeline-clock").textContent = formatHour(simHour);
-      document.getElementById("time-scrubber").value = String(simHour);
-    }
+    const clock = document.getElementById("timeline-clock");
+    if (clock) clock.textContent = formatHour(simHour);
 
-    // Update 24 hour strip + today's bar in 7 day chart
+    // Update clickable 24h strip + today's bar in 7-day chart
     const states24 = estimate24hFlyability(packet);
     const activeH = Math.floor(simHour);
     document.querySelectorAll("#hour-blocks .hour-block").forEach((el, idx) => {
@@ -384,7 +371,7 @@ export class ChartsController {
 
     if (this.weeklyChart) {
       const todayFlyable = states24.filter((s) => s === "flyable").length;
-      const dayIdx = (new Date().getDay() + 6) % 7; // Mon=0 .. Sun=6
+      const dayIdx = (new Date().getDay() + 6) % 7;
       const updated = [...BASE_WEEKLY_HOURS];
       updated[dayIdx] = todayFlyable;
       this.weeklyChart.data.datasets[0].data = updated;
@@ -403,7 +390,7 @@ export class ChartsController {
     statusEl.className = `factor-status ${led}`;
     card.classList.toggle("state-block", led === "block");
 
-    const chip = document.getElementById(`peek-${key}`);          // compact copy of the card for the phone summary
+    const chip = document.getElementById(`peek-${key}`);
     if (chip) {
       chip.textContent = `${card.querySelector(".factor-icon")?.textContent ?? ""} ${valueText.replace(/^UV /, "")}`;
       chip.className = `peek-chip ${led}`;

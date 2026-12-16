@@ -86,7 +86,7 @@ window.addEventListener("pollinator:history", (e) => charts.setHistory(e.detail)
 window.addEventListener("pollinator:update", (e) => charts.update(e.detail));
 
 window.addEventListener("pollinator:connection", (e) => {
-  document.getElementById("conn-dot").classList.toggle("online", e.detail.connected);
+  document.getElementById("conn-dot")?.classList.toggle("online", e.detail.connected);
 });
 
 window.addEventListener("pollinator:monitor", (e) => {
