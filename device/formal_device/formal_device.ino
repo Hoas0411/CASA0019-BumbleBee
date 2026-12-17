@@ -34,8 +34,8 @@ const int LED_PIN    = 7;
 const int LED_COUNT  = 4;
 const int BRIGHTNESS = 20;                  // 0-255
 
-// LED order on the strip: number 0 is the one next to the wires (bottom of the box)
-const int LED_RAIN = 0, LED_WIND = 1, LED_UV = 2, LED_TEMP = 3;
+// LED order on the strip as fitted in the box: number 0 is at the top of the front panel
+const int LED_TEMP = 0, LED_UV = 1, LED_WIND = 2, LED_RAIN = 3;
 
 // score 0..100 -> servo angle (48-tooth pinion, 100 mm travel)
 const float ANGLE_AT_0   = 10.4;

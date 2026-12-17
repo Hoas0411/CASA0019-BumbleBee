@@ -17,7 +17,7 @@ published on MQTT, so it always matches the website.
 A 220 uF capacitor sits across the two rails. Do not use pin 6 for the strip: on this board it also
 drives the on-board LED and the strip stays dark.
 
-LED order on the strip: 0 = rain, 1 = wind, 2 = UV, 3 = temperature.
+LED order on the strip, top to bottom on the front panel: 0 = temperature, 1 = UV, 2 = wind, 3 = rain.
 Colours: green = ok, amber = warn, red = block, blue = waiting for data.
 
 ## Libraries
